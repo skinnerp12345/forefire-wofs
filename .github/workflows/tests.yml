@@ -1,5 +1,5 @@
-# Runs the pure-Python tests (wind, geometry, config, fuel tables) on every
-# push and pull request. ForeFire itself is not compiled here, so
+# Runs the pure-Python tests (wind, geometry, config, fuel tables, WoFS
+# reading, perimeters) on every push and pull request. ForeFire itself is not compiled here, so
 # tests/test_forefire_smoke.py is skipped automatically.
 name: tests
 

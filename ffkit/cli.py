@@ -4,10 +4,11 @@ Command-line entry points (installed by `pip install -e .`, see pyproject.toml).
     ffkit-check                          verify the ForeFire install
     ffkit-fetch --lat --lon --size-km --email --tag   download LANDFIRE data
     ffkit-build CONFIG                   build cases/<case_name>/ from LANDFIRE
-    ffkit-run   CONFIG                   run ForeFire
-    ffkit-plot  CONFIG [--zoom]          draw the fire map
+    ffkit-run   CONFIG                   run ForeFire (one run, or one per WoFS member)
+    ffkit-plot  CONFIG [--zoom]          draw the fire map(s)
     ffkit-all   CONFIG                   build + run + plot in one go
     ffkit-compare MINE.json REF.json     compare two runs step by step
+    ffkit-wofs-info DIR_OR_CONFIG        describe a WoFS file series (and coverage)
 
 Run any command with -h for help.
 """
@@ -41,11 +42,20 @@ def fetch():
     p.add_argument("--lat", type=float, required=True, help="area centre latitude (deg N)")
     p.add_argument("--lon", type=float, required=True, help="area centre longitude (deg E; negative in the US)")
     p.add_argument("--size-km", type=float, required=True, help="side length of the square area (km)")
-    p.add_argument("--email", required=True, help="your email (required by LFPS)")
+    p.add_argument("--email", help="your email (required by LFPS; not needed with --synthetic)")
     p.add_argument("--tag", required=True, help="short name; data goes to data/landfire_<tag>/")
     p.add_argument("--fuel-version", default=FUEL_VERSION,
                    help=f"LANDFIRE fuel version (default {FUEL_VERSION}, matching the fuel table)")
+    p.add_argument("--synthetic", type=int, metavar="FBFM40_CODE",
+                   help="do NOT download: write flat terrain with this one fuel code "
+                        "everywhere (e.g. 102 = GR2 grass)")
     a = p.parse_args()
+    if a.synthetic is not None:
+        from .landfire import synthetic
+        synthetic(a.lat, a.lon, a.size_km, a.tag, fuel_code=a.synthetic)
+        return
+    if not a.email:
+        p.error("--email is required (LFPS needs it), unless you use --synthetic")
     do_fetch(a.lat, a.lon, a.size_km, a.email, a.tag, fuel_version=a.fuel_version)
 
 
@@ -59,29 +69,68 @@ def run():
     from .config import load_config
     from .runner import run_case
     summary = run_case(load_config(_config_parser("Run ForeFire for one case.").parse_args().config))
-    sys.exit(0 if summary["status"] == "CLEAN" else 2)
+    sys.exit(_exit_code(summary))
+
+
+def _exit_code(summary):
+    """0 if every run is CLEAN, 2 otherwise (some runs failed/timed out)."""
+    if "members" in summary:
+        return 0 if all(m["status"] == "CLEAN" for m in summary["members"]) else 2
+    return 0 if summary["status"] == "CLEAN" else 2
+
+
+def _plot_any(cfg, zoom):
+    from .plotting import plot_case, plot_ensemble
+    if cfg["wind"]["source"] == "wofs":
+        plot_ensemble(cfg, zoom=True)
+    else:
+        plot_case(cfg, zoom=zoom)
 
 
 def plot():
     from .config import load_config
-    from .plotting import plot_case
     p = _config_parser("Plot fuels, wind and fire perimeters for one case.")
     p.add_argument("--zoom", action="store_true", help="zoom in on the burned area")
     a = p.parse_args()
-    plot_case(load_config(a.config), zoom=a.zoom)
+    _plot_any(load_config(a.config), a.zoom)
 
 
 def all_steps():
     from .case_builder import build_case
     from .config import load_config
-    from .plotting import plot_case
     from .runner import run_case
     cfg = load_config(_config_parser("Build, run and plot one case.").parse_args().config)
     build_case(cfg)
     summary = run_case(cfg)
-    plot_case(cfg)
-    plot_case(cfg, zoom=True)
-    sys.exit(0 if summary["status"] == "CLEAN" else 2)
+    if cfg["wind"]["source"] == "wofs":
+        _plot_any(cfg, True)
+    else:
+        _plot_any(cfg, False)
+        _plot_any(cfg, True)
+    sys.exit(_exit_code(summary))
+
+
+def wofs_info():
+    from pathlib import Path
+    from .wofs import series_info
+    p = argparse.ArgumentParser(
+        description="Describe a series of WoFS summary files. Given a run config (.yaml), also "
+                    "checks that its fire domain is inside the WoFS domain (run ffkit-build first).")
+    p.add_argument("source", help="directory of wofs_ALL_*.nc files, or a run config YAML")
+    a = p.parse_args()
+    domain = None
+    if a.source.endswith((".yaml", ".yml")):
+        from . import geo
+        from .config import case_dir, load_config
+        cfg = load_config(a.source)
+        if cfg["wind"]["source"] != "wofs":
+            p.error("that config does not use wind.source: wofs")
+        src = cfg["wind"]["wofs_dir"]
+        dj = case_dir(cfg) / "domain.json"
+        domain = geo.load_domain(dj) if dj.exists() else geo.read_domain(cfg["landfire_tif"])
+    else:
+        src = a.source
+    print(series_info(Path(src), domain))
 
 
 def compare():

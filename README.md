@@ -1,9 +1,14 @@
 # forefire-student-kit
 
 Run the **[ForeFire](https://github.com/forefireAPI/forefire)** wildland fire
-spread model on real **[LANDFIRE](https://landfire.gov)** fuels and terrain,
-starting from a **point ignition** with a **constant wind speed and direction**
-that you choose.
+spread model on real **[LANDFIRE](https://landfire.gov)** fuels and terrain.
+Start from a **point ignition** or a **known fire perimeter**, and drive the
+fire with either
+- a **constant wind speed and direction** that you choose, or
+- the **WoFS ensemble forecast** (Warn-on-Forecast System). This runs once
+  per member (18 + mean) with wind that varies in space and time, and gives
+  a map of the probability of burning
+  ([docs/09_wofs_ensemble.md](docs/09_wofs_ensemble.md)).
 
 ```
  config/my_run.yaml ──► ffkit-build ──► ffkit-run ──► ffkit-plot ──► fire_map.png
@@ -74,6 +79,8 @@ ffkit-all config/my_run.yaml
 | `ffkit-plot CONFIG [--zoom]` | draws the fire map | [03](docs/03_workflow.md#step-4-plot) |
 | `ffkit-all CONFIG` | build + run + plot (full map and zoomed map) | |
 | `ffkit-compare MINE REF` | compares two runs step by step | [07](docs/07_outputs.md#comparing-runs) |
+| `ffkit-wofs-info DIR\|CONFIG` | describes a WoFS file series; checks the fire domain is inside it | [09](docs/09_wofs_ensemble.md) |
+| `ffkit-fetch ... --synthetic CODE` | writes a flat, single-fuel test area instead of downloading | [09](docs/09_wofs_ensemble.md) |
 
 ## Documentation
 
@@ -85,6 +92,7 @@ ffkit-all config/my_run.yaml
 6. [Known issues and how the kit handles them](docs/06_known_issues.md) — **read before changing code**
 7. [Outputs and how to analyse them](docs/07_outputs.md)
 8. [Extending the kit (new areas, new fuel codes, limitations)](docs/08_extending.md)
+9. [WoFS ensemble runs from a known perimeter](docs/09_wofs_ensemble.md)
 
 New to git? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -92,6 +100,7 @@ New to git? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```
 config/example_run.yaml   the one file you edit (copy it first)
+config/example_wofs_ensemble.yaml  WoFS ensemble + initial perimeter example
 ffkit/                    the Python package; every module has a docstring explaining it
   config.py               loads + checks the YAML config
   wind.py                 speed/direction ↔ u/v
@@ -100,13 +109,18 @@ ffkit/                    the Python package; every module has a docstring expla
   case_builder.py         GeoTIFF → data.nc + fuels.csv (ffkit-build)
   fuels.py                fuel tables, unknown-code check
   forefire_io.py          data.nc writer (ported from ForeFire)
-  runner.py / worker.py   runs ForeFire in a separate process (ffkit-run)
-  plotting.py             fire map (ffkit-plot)
+  runner.py / worker.py   runs ForeFire in a separate process per run (ffkit-run)
+  wofs.py                 WoFS files -> nearest-time, nearest-cell wind fields
+  perimeter.py            initial fire perimeter -> ForeFire fire fronts
+  plotting.py             fire maps, ensemble member + probability maps (ffkit-plot)
   check.py                install self-test (ffkit-check)
   cli.py                  command-line entry points
 data/example_landfire/    bundled LANDFIRE example (25 × 25 km, New Mexico)
 fuel_tables/              fuel properties (+ how they were derived) and map colours
 examples/reference_output/ expected result of the example config
+examples/reference_wofs_ensemble/ result of the WoFS ensemble example
+data/example_perimeters/  example initial perimeter (GeoJSON)
+data/wofs/                put/symlink WoFS summary files here (not in git)
 external/forefire/        ForeFire source code (git submodule, pinned version)
 tools/                    ForeFire build script
 tests/                    pytest suite

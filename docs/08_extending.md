@@ -63,13 +63,13 @@ class. That's a good extension project.
 
 | limitation | effect | possible extension |
 |---|---|---|
-| **Uniform, constant wind** | no terrain channelling, no wind shifts | ForeFire supports a gridded `wind` field in `data.nc` (`forefire_io.FiretoNC(..., wind=...)`); a time series could be applied by changing `windU`/`windV` between `goTo` steps in `worker.py` |
-| **One fuel moisture everywhere** | no shading/aspect effects | moisture per fuel class, or extra fuel codes |
+| **Wind has no terrain effects** (constant wind, or WoFS at 3 km) | no channelling around ridges or valleys | downscale the WoFS wind onto the 1 km wind grid (`wofs.WindGrid`) before it is handed to ForeFire; [09](09_wofs_ensemble.md). Note that changing `setDouble("windU")` mid-run has **no** effect; replace the layer instead ([issue 7](06_known_issues.md#issue-7-time-varying-wind-layers-interpolate-wrongly)) |
+| **One fuel moisture everywhere, fixed in time** | no shading/aspect effects, no drying/recovery with the forecast weather | moisture per fuel class; or estimate dead fuel moisture from WoFS `t_2`/`td_2` |
 | **Fully cured fuels** | live fuel never slows the fire | needs a different ROS model in ForeFire |
 | **Surface fire only** | no crown fire, no spotting | LANDFIRE canopy bands (5–8) are already downloaded |
 | **`propagationSpeedAdjustmentFactor = 0.6` uncalibrated** | absolute spread rates are uncertain | calibrate against an observed fire perimeter |
 | **Symmetric slope effect** | downhill runs are too fast ([06](06_known_issues.md#also-worth-knowing-not-bugs-but-surprising)) | patch `Rothermel.cpp` to use the sign of the slope |
-| **One ignition point** | | `worker.py` could call `startFire` several times; check issue 3 first |
+| **Unburned islands in an initial perimeter are ignored** | an island starts as burned | add inner `FireFront`s for holes (`perimeter.forefire_commands`); ForeFire nests fronts by indentation |
 
 ## Changing the code
 

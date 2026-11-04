@@ -1,0 +1,46 @@
+# Example: WoFS-driven ENSEMBLE run from a known fire perimeter.
+#
+# One ForeFire run per WoFS member (18 here) plus one with the ensemble-mean
+# wind. Each run's 10-m wind changes in SPACE (nearest WoFS 3 km cell on a
+# 1 km wind grid) and in TIME (the WoFS file whose valid time is nearest).
+# See docs/09_wofs_ensemble.md.
+#
+# Before running:
+#   1. Put (or symlink) the WoFS summary files for ONE forecast in wofs_dir:
+#        mkdir -p data/wofs && ln -s /path/to/your/wofs/files data/wofs/20260518_2300
+#      Check coverage with:  ffkit-wofs-info config/example_wofs_ensemble.yaml
+#   2. Make the fuel/terrain area. This example uses a SYNTHETIC flat GR2
+#      grass area (no download needed):
+#        ffkit-fetch --lat 38.5 --lon -96.5 --size-km 25 --tag flinthills_synthetic --synthetic 102
+#      For real fuels, use the same command with --email you@example.com instead
+#      of --synthetic 102 (see docs/03_workflow.md).
+# Then:   ffkit-all config/example_wofs_ensemble.yaml
+
+case_name: example_wofs_flinthills
+
+# Fuel + terrain raster (8-band LANDFIRE layout). It is the fire domain.
+landfire_tif: data/landfire_flinthills_synthetic/landfire_aoi.tif
+
+ignition:
+  # Known fire perimeter (GeoJSON, or shapefile/KML with pyogrio installed).
+  # The run starts at the perimeter's valid time (here from the file's
+  # "valid_time" property; you can also set valid_time_utc: "...Z" here).
+  perimeter: data/example_perimeters/flinthills_ellipse.geojson
+
+wind:
+  source: wofs                    # 'constant' (default) or 'wofs'
+  wofs_dir: data/wofs/20260518_2300
+  members: all                    # 'all', or a list of member numbers, e.g. [1, 5, 9]
+  include_mean: true              # also run the ensemble-mean wind (vector mean of u, v)
+  grid_dx_m: 1000                 # wind-grid spacing (m), 100..3000
+  pad_m: 3000                     # wind grid extends this far beyond the fire domain (m)
+  max_hold_min: 15                # warn if the run extends > this beyond the WoFS valid times
+
+run:
+  duration_hr: 2.0                # this WoFS series covers 23:00 -> 01:00 UTC
+  output_interval_min: 30
+  timeout_s: 120                  # per member
+  max_workers: 4                  # members run in parallel (one OS process each)
+
+fuel:
+  dead_fuel_moisture: 0.03        # fraction (3 %)

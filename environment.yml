@@ -26,3 +26,6 @@ dependencies:
   - pyyaml
   - requests
   - pytest
+  # --- initial perimeters from shapefile / KML / GeoPackage (GeoJSON needs neither) ---
+  - pyogrio
+  - shapely

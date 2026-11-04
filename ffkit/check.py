@@ -34,6 +34,31 @@ IGN = (600.0, 1500.0)
 TIMES = [600, 1200]
 
 
+def make_synthetic_case(case, size_m, window_s=3600, fuel_code=102):
+    """Write data.nc + fuels.csv for a flat square domain of one fuel code
+    (default GR2 grass) into `case`, and return a minimal domain dict
+    (Lx, Ly, bbox_wsen) for reading ForeFire's output back. Also used by
+    the tests."""
+    (case / "output").mkdir(parents=True, exist_ok=True)
+    # Approximate WGS84 box near the example area; only used for lon/lat output.
+    lat0, lon0 = 35.1, -104.0
+    dlat = size_m / 111320.0
+    dlon = size_m / (111320.0 * np.cos(np.radians(lat0)))
+    domain = {"Lx": size_m, "Ly": size_m, "bbox_wsen": [lon0, lat0, lon0 + dlon, lat0 + dlat]}
+    n = int(size_m / RES_M)
+    FiretoNC(str(case / "data.nc"),
+             {"SWx": np.float32(0), "SWy": np.float32(0), "SWz": np.float32(0),
+              "Lx": np.float32(size_m), "Ly": np.float32(size_m), "Lz": np.float32(0),
+              "t0": np.float32(0), "Lt": np.float32(window_s),
+              "BBoxWSEN": ",".join(str(v) for v in domain["bbox_wsen"])},
+             {"date": "2026-05-17_22:00:00", "duration": np.int32(window_s),
+              "refYear": np.int32(2026), "refDay": np.int32(137),
+              "year": np.int32(2026), "month": np.int32(5), "day": np.int32(17)},
+             np.full((n, n), fuel_code, dtype="i4"), elevation=np.zeros((n, n), dtype="f4"))
+    fuels.write_case_fuel_table(case / "fuels.csv", 0.03)
+    return domain
+
+
 def run_check():
     try:
         import pyforefire  # noqa: F401
@@ -44,24 +69,7 @@ def run_check():
 
     case = ROOT / "cases" / "_install_check"
     shutil.rmtree(case, ignore_errors=True)
-    (case / "output").mkdir(parents=True)
-
-    # Approximate WGS84 box near the example area; only used for lon/lat output.
-    lat0, lon0 = 35.1, -104.0
-    dlat = SIZE_M / 111320.0
-    dlon = SIZE_M / (111320.0 * np.cos(np.radians(lat0)))
-    domain = {"Lx": SIZE_M, "Ly": SIZE_M, "bbox_wsen": [lon0, lat0, lon0 + dlon, lat0 + dlat]}
-    n = int(SIZE_M / RES_M)
-    FiretoNC(str(case / "data.nc"),
-             {"SWx": np.float32(0), "SWy": np.float32(0), "SWz": np.float32(0),
-              "Lx": np.float32(SIZE_M), "Ly": np.float32(SIZE_M), "Lz": np.float32(0),
-              "t0": np.float32(0), "Lt": np.float32(3600),
-              "BBoxWSEN": ",".join(str(v) for v in domain["bbox_wsen"])},
-             {"date": "2026-05-17_22:00:00", "duration": np.int32(3600),
-              "refYear": np.int32(2026), "refDay": np.int32(137),
-              "year": np.int32(2026), "month": np.int32(5), "day": np.int32(17)},
-             np.full((n, n), 102, dtype="i4"), elevation=np.zeros((n, n), dtype="f4"))
-    fuels.write_case_fuel_table(case / "fuels.csv", 0.03)
+    domain = make_synthetic_case(case, SIZE_M)
 
     u, v = speed_dir_to_uv(8.0, 270.0)
     (case / "run_request.json").write_text(json.dumps({

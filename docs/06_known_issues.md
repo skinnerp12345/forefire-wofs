@@ -1,6 +1,6 @@
 # 6. Known issues and how the kit handles them
 
-ForeFire is research software. These six problems were each found the hard
+ForeFire is research software. These seven problems were each found the hard
 way and confirmed by reading ForeFire's C++ source and by testing. The kit
 works around all of them. **Read this before changing `ffkit/worker.py`,
 `runner.py` or `case_builder.py`**, because the workarounds there are easy to
@@ -17,14 +17,22 @@ Source references are to `external/forefire/src/` at the pinned commit
 `trigger[wind;loc=(x,y,0);vel=(u,v,0)]`, runs without error, but the fire
 grows as a circle and ignores the wind completely.
 
-**Cause.** That command sets internal layers called `PwindULayer` and
-`PwindVLayer`. The Rothermel model reads its wind from `windU`/`windV`
-(through `DataBroker::getNormalWind()`), which the command never touches.
+**Cause** (re-checked in the source for v0.2). Rothermel reads its wind
+from whatever layers are registered as `windU`/`windV`
+(`DataBroker::getNormalWind()`, `DataBroker.cpp:892`). The trigger does not
+write a wind value into those layers: it only rescales a *basis* wind field
+(`PwindULayer`/`PwindVLayer`, `Command.cpp:2125`), and that field exists
+only if `data.nc` contains a variable called `wind` (a "unit wind" field per
+direction) or Python registered one with `addScalarLayer("windScalDir", ...)`.
+The kit's `data.nc` has no such field, so the trigger silently does nothing.
 
-**Kit's handling.** `worker.py` sets the wind as plain parameters:
-`ff.setDouble("windU", u)` and `ff.setDouble("windV", v)`. `ffkit-check`
-fails if the fire doesn't move downwind, so this bug can't come back
-unnoticed.
+**Kit's handling.** For constant wind, `worker.py` sets the wind as plain
+parameters, `ff.setDouble("windU", u)` and `ff.setDouble("windV", v)`,
+**before** `loadData` (ForeFire copies them into constant wind layers once,
+when the domain is built; changing them later has no effect). For WoFS wind
+it registers 2-D `windU`/`windV` layers instead (issue 7).
+`ffkit-check` fails if the fire doesn't move downwind, so this bug can't
+come back unnoticed.
 
 ## Issue 2: igniting by lon/lat creates no fire
 
@@ -116,6 +124,45 @@ file isn't there, it segfaults instead of raising an error.
 **Kit's handling.** `worker.py` sets `caseDirectory` explicitly to the
 case folder's absolute path. This also explains why ForeFire scripts
 sometimes "work from one folder but not another".
+
+## Issue 7: time-varying wind layers interpolate wrongly
+
+**Symptom.** None visible: a wind field with several time frames
+(`windU(t, z, y, x)` in `data.nc`, or `addScalarLayer` with `nt > 1`) runs
+fine but the wind ForeFire uses is wrong most of the time.
+
+**Cause.** `XYZTDataLayer::getValueAt` (`NCXYZTDataLayer.h:358-377`) has
+three bugs:
+- its time weights are reversed: at the time of frame k it returns frame
+  k+1, fading back toward frame k, so the wind follows a sawtooth;
+- it ignores the layer's start time;
+- at the last frame time it reads one frame past the end of the array
+  (`FFArrays.h:103` checks `l > nt` instead of `l >= nt`).
+
+Frames must also be equally spaced over `Lt`, and `Lt >= 86400 s` silently
+turns the time axis off.
+
+**Kit's handling.** The kit never uses multi-frame layers. For WoFS wind,
+`worker.py` registers a **single-frame** `windU`/`windV` layer and
+**replaces** it at every switch time (registering a layer under an existing
+name replaces it). So the wind is piecewise constant in time: each WoFS
+file is used while it is the nearest in time. Tests check the result:
+- a uniform layer gives output byte-identical to the plain parameters;
+- a mid-run switch from west to south wind turns the fire from moving east
+  to moving north;
+- a fire in a 10 m/s half of the domain outruns one in a 2 m/s half.
+
+These are in `tests/test_forefire_smoke.py`.
+
+Other pitfalls of mid-run wind changes:
+- **Don't call `loadData` again mid-run.** Reloading re-registers the
+  propagation-model layer and frees memory still in use (`DataBroker.cpp:1358`).
+- **Wind layers return NaN within half a wind-grid cell of their edge**
+  (`NCXYZTDataLayer.h:334`). The kit's wind grid therefore extends `pad_m`
+  (default 3 km) beyond the fire domain.
+- **A frozen node never restarts.** Once a fire node's speed drops to
+  `minSpeed` or below, it is permanently stopped, so a later wind shift
+  won't revive a stalled flank (`FireNode.cpp:205`).
 
 ---
 

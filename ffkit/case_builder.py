@@ -17,6 +17,7 @@ import numpy as np
 import rasterio
 
 from . import config as cfgmod
+from .perimeter import read_perimeter
 from . import fuels, geo
 from .forefire_io import FiretoNC
 
@@ -27,6 +28,17 @@ FBFM40_BAND = 4
 def parse_utc(s):
     """'2026-05-17T22:00:00Z' -> aware datetime."""
     return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def run_start_time_utc(cfg):
+    """run.start_time_utc, unless the run starts from a perimeter whose valid
+    time is known and the config does not set run.start_time_utc itself."""
+    ign = cfg["ignition"]
+    if "perimeter" in ign and not cfg["run"].get("start_time_explicit", False):
+        valid = ign.get("valid_time_utc") or read_perimeter(ign["perimeter"])[1]
+        if valid:
+            return str(valid)
+    return cfg["run"]["start_time_utc"]
 
 
 def build_case(cfg):
@@ -42,6 +54,19 @@ def build_case(cfg):
             raise ValueError(f"{tif} must be in a projected (meters) CRS such as UTM, got {src.crs}")
         elev = src.read(ELEV_BAND).astype("f4")
         fbfm40 = src.read(FBFM40_BAND).astype("i4")
+        nodata = src.nodata
+
+    # Missing-data cells (LANDFIRE uses -9999, e.g. outside its coverage)
+    # would reach ForeFire as a 9 km cliff (elevation) or an unknown fuel.
+    if nodata is not None:
+        for label, band in (("elevation (band 1)", elev), ("FBFM40 fuel (band 4)", fbfm40)):
+            bad = band == nodata
+            if bad.any():
+                rows, cols = np.nonzero(bad)
+                raise ValueError(
+                    f"{tif}: {bad.sum()} cells of {label} are missing (nodata={nodata:g}), "
+                    f"rows {rows.min()}-{rows.max()}, columns {cols.min()}-{cols.max()} "
+                    "(row 0 = north). Choose an area fully inside LANDFIRE coverage.")
 
     # Rasters store row 0 = NORTH edge; ForeFire's grid has row 0 = SOUTH edge
     # (matching SWx, SWy = 0, 0 at the south-west corner). Flip once, here.
@@ -53,7 +78,7 @@ def build_case(cfg):
 
     domain = geo.read_domain(tif)
     W, S, E, N = domain["bbox_wsen"]
-    start = parse_utc(cfg["run"]["start_time_utc"])
+    start = parse_utc(run_start_time_utc(cfg))
     # Simulation window: the requested run plus one hour of slack.
     window_s = int(cfg["run"]["duration_hr"] * 3600) + 3600
 

@@ -37,6 +37,7 @@ DEFAULTS = {
         "output_interval_min": 30,
         "start_time_utc": "2026-05-17T22:00:00Z",
         "timeout_s": 120,
+        "max_workers": 4,
     },
     "fuel": {"dead_fuel_moisture": 0.03},
     "forefire": DEFAULT_FOREFIRE,
@@ -82,7 +83,49 @@ def load_config(path):
     cfg = _merge(DEFAULTS, user)
     validate(cfg)
     cfg["landfire_tif"] = str(resolve_path(cfg["landfire_tif"]))
+    if "perimeter" in cfg["ignition"]:
+        cfg["ignition"]["perimeter"] = str(resolve_path(cfg["ignition"]["perimeter"]))
+    if cfg["wind"]["source"] == "wofs":
+        cfg["wind"]["wofs_dir"] = str(resolve_path(cfg["wind"]["wofs_dir"]))
+    # With a known perimeter the run starts when the perimeter was observed,
+    # unless the config sets run.start_time_utc explicitly.
+    cfg["run"]["start_time_explicit"] = "start_time_utc" in (user.get("run") or {})
     return cfg
+
+
+WOFS_DEFAULTS = {"members": "all", "include_mean": True, "grid_dx_m": 1000.0,
+                 "pad_m": 3000.0, "max_hold_min": 15.0}
+
+
+def _validate_constant_wind(wind):
+    for key in ("speed_ms", "direction_deg"):
+        if key not in wind:
+            raise ConfigError(f"wind.{key} is required")
+    if not 0 <= wind["speed_ms"] <= 30:
+        raise ConfigError("wind.speed_ms must be between 0 and 30 m/s")
+    if not 0 <= wind["direction_deg"] <= 360:
+        raise ConfigError("wind.direction_deg must be between 0 and 360")
+    if wind["speed_ms"] > HIGH_WIND_WARN_MS:
+        warnings.warn(
+            f"wind speed {wind['speed_ms']} m/s > {HIGH_WIND_WARN_MS} m/s: runs this windy "
+            "have collapsed or hung before (docs/06_known_issues.md, issue 5). The run is "
+            "protected by a timeout, but expect a possible FAILED/TIMEOUT status.")
+
+
+def _validate_wofs(wind):
+    if not wind.get("wofs_dir"):
+        raise ConfigError("wind.wofs_dir is required when wind.source is 'wofs'")
+    for key, val in WOFS_DEFAULTS.items():
+        wind.setdefault(key, val)
+    m = wind["members"]
+    if not (m == "all" or (isinstance(m, list) and m and all(isinstance(x, int) for x in m))):
+        raise ConfigError("wind.members must be 'all' or a list of member numbers, e.g. [1, 5, 9]")
+    if not 100 <= wind["grid_dx_m"] <= 3000:
+        raise ConfigError("wind.grid_dx_m must be between 100 and 3000 m")
+    if wind["pad_m"] < 0.5 * wind["grid_dx_m"]:
+        raise ConfigError("wind.pad_m must be at least half of wind.grid_dx_m")
+    if wind["max_hold_min"] < 0:
+        raise ConfigError("wind.max_hold_min must be >= 0")
 
 
 def validate(cfg):
@@ -99,22 +142,21 @@ def validate(cfg):
     ign = cfg["ignition"]
     has_ll = "lat" in ign and "lon" in ign
     has_xy = "x_m" in ign and "y_m" in ign
-    if has_ll == has_xy:
-        raise ConfigError("ignition needs EITHER {lat, lon} OR {x_m, y_m} (not both)")
+    has_perim = "perimeter" in ign
+    if has_ll + has_xy + has_perim != 1:
+        raise ConfigError("ignition needs exactly ONE of {lat, lon}, {x_m, y_m} or {perimeter}")
+    if has_perim and not resolve_path(ign["perimeter"]).exists():
+        raise ConfigError(f"ignition.perimeter file not found: {resolve_path(ign['perimeter'])}")
 
     wind = cfg["wind"]
-    for key in ("speed_ms", "direction_deg"):
-        if key not in wind:
-            raise ConfigError(f"wind.{key} is required")
-    if not 0 <= wind["speed_ms"] <= 30:
-        raise ConfigError("wind.speed_ms must be between 0 and 30 m/s")
-    if not 0 <= wind["direction_deg"] <= 360:
-        raise ConfigError("wind.direction_deg must be between 0 and 360")
-    if wind["speed_ms"] > HIGH_WIND_WARN_MS:
-        warnings.warn(
-            f"wind speed {wind['speed_ms']} m/s > {HIGH_WIND_WARN_MS} m/s: runs this windy "
-            "have collapsed or hung before (docs/06_known_issues.md, issue 5). The run is "
-            "protected by a timeout, but expect a possible FAILED/TIMEOUT status.")
+    source = wind.get("source", "constant")
+    if source not in ("constant", "wofs"):
+        raise ConfigError("wind.source must be 'constant' or 'wofs'")
+    wind["source"] = source
+    if source == "wofs":
+        _validate_wofs(wind)
+    else:
+        _validate_constant_wind(wind)
 
     run = cfg["run"]
     if not 0 < run["duration_hr"] <= 24:
@@ -125,6 +167,8 @@ def validate(cfg):
         raise ConfigError("run.output_interval_min must divide run.duration_hr evenly")
     if run["timeout_s"] <= 0:
         raise ConfigError("run.timeout_s must be positive")
+    if not 1 <= int(run["max_workers"]) <= 32:
+        raise ConfigError("run.max_workers must be between 1 and 32")
 
     md = cfg["fuel"].get("dead_fuel_moisture")
     if md is not None and not 0.01 <= md <= 0.40:

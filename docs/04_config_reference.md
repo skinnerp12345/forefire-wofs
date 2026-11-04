@@ -22,24 +22,49 @@ YAML basics: `key: value`, indentation (spaces, not tabs) marks nesting, and
 
 ## `ignition`
 
-Give **one** of these two forms:
+Give **one** of these three forms:
 
 | form | keys | units | notes |
 |---|---|---|---|
 | geographic | `lat`, `lon` | degrees, WGS84 | West longitudes are negative (New Mexico ≈ −104). Converted with the raster's true map projection. |
 | local | `x_m`, `y_m` | meters | Distance east/north of the raster's SW corner; must be strictly inside `0 < x < Lx`, `0 < y < Ly`. |
+| perimeter | `perimeter` (+ optional `valid_time_utc`, `forefire_output`) | file path | A known fire perimeter (GeoJSON; shapefile/KML/GeoPackage need `pyogrio`). See [09_wofs_ensemble.md](09_wofs_ensemble.md#initial-perimeter). |
 
-The fire starts as a tiny circle at this point at t = 0. Ignitions on
-non-burnable cells (water, urban, bare ground) don't spread.
+With a point, the fire starts as a tiny circle at that point at t = 0.
+Ignitions on non-burnable cells (water, urban, bare ground) don't spread.
+
+Perimeter options:
+- `valid_time_utc` (e.g. `"2026-05-18T23:00:00Z"`) is when the perimeter was
+  observed. If it's not set, the kit uses the file's `valid_time` /
+  `valid_at` / `datetime` property. The run starts at that time unless
+  `run.start_time_utc` is set explicitly.
+- `forefire_output: true` restarts from a perimeter written by an earlier
+  ForeFire run (`output/perimeter_t*.geojson`). Those use ForeFire's own
+  linear lon/lat, which is then inverted exactly.
 
 ## `wind`
+
+`source` picks the kind of wind: `constant` (the default) or `wofs`.
+
+**Constant wind** (`source: constant`, or no `source`). It is the same
+everywhere and constant in time.
 
 | key | default | range | meaning |
 |---|---|---|---|
 | `speed_ms` | (required) | 0–30 | 10-m wind speed, m/s. A warning is printed above 12.5 m/s: runs that windy have failed before ([issue 5](06_known_issues.md#issue-5-forefire-can-hang-forever)). |
 | `direction_deg` | (required) | 0–360 | Direction the wind blows **FROM**, clockwise from north (270 = west wind, which pushes the fire east). |
 
-The wind is the same everywhere and constant in time.
+**WoFS ensemble wind** (`source: wofs`). There is one run per member, and
+the wind varies in space and time ([09_wofs_ensemble.md](09_wofs_ensemble.md)).
+
+| key | default | range | meaning |
+|---|---|---|---|
+| `wofs_dir` | (required) | path | Folder of `wofs_ALL_*.nc` summary files from ONE forecast (or a glob pattern). |
+| `members` | `all` | `all` or list | Members to run, numbered from 1, e.g. `[1, 5, 9]`. |
+| `include_mean` | `true` | bool | Also run with the ensemble-mean wind (vector mean of u and v). |
+| `grid_dx_m` | 1000 | 100–3000 | Spacing (m) of the wind grid handed to ForeFire. Each point takes the nearest WoFS (3 km) cell. |
+| `pad_m` | 3000 | ≥ grid_dx_m/2 | How far the wind grid extends beyond the fire domain (m). Needed because ForeFire returns NaN wind near a layer's edge. |
+| `max_hold_min` | 15 | ≥ 0 | Warn if the run extends more than this before the first or after the last WoFS valid time. The nearest file's wind is held there. |
 
 ## `run`
 
@@ -47,8 +72,9 @@ The wind is the same everywhere and constant in time.
 |---|---|---|---|
 | `duration_hr` | 5 | (0, 24] | Simulated time after ignition. |
 | `output_interval_min` | 30 | must divide the duration evenly | How often a perimeter is saved. |
-| `start_time_utc` | `"2026-05-17T22:00:00Z"` | ISO 8601, quoted | Clock time of ignition. Only labels the output (`valid_at` in ForeFire's GeoJSON); it does **not** affect the physics, since there is no diurnal cycle. |
-| `timeout_s` | 120 | > 0 | Real (wall-clock) seconds before a stuck ForeFire is stopped. A healthy 5-h run on the example takes 5–25 s. Raise it for long runs or large domains. |
+| `start_time_utc` | `"2026-05-17T22:00:00Z"` | ISO 8601, quoted | Clock time of ignition. With constant wind it only labels the output (`valid_at` in ForeFire's GeoJSON), since there is no diurnal cycle. With WoFS wind it decides **which WoFS files are used**. A perimeter's valid time replaces the default unless you set this key explicitly. |
+| `timeout_s` | 120 | > 0 | Real (wall-clock) seconds before a stuck ForeFire is stopped (per member for ensembles). A healthy 5-h run on the example takes 5–25 s. Raise it for long runs or large domains. |
+| `max_workers` | 4 | 1–32 | Ensembles only: how many member runs go at once (each is its own OS process). |
 
 ## `fuel`
 

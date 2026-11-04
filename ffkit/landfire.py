@@ -112,3 +112,41 @@ def fetch(lat, lon, size_km, email, tag, fuel_version=FUEL_VERSION,
         target.write_bytes(z.read(tifs[0]))
     print(f"wrote {target}")
     return target
+
+
+def synthetic(lat, lon, size_km, tag, fuel_code=102, elevation_m=0.0, res_m=30.0):
+    """Write a SYNTHETIC LANDFIRE-style GeoTIFF: flat terrain and one fuel
+    model everywhere, on a UTM grid centred on (lat, lon). No download and no
+    email needed. Useful for testing the wind input on its own (no terrain
+    or fuel effects), or when LFPS is unavailable.
+
+    Same 8-band layout as a real LFPS file (case_builder.py reads band 1 =
+    elevation and band 4 = FBFM40); the canopy bands are zero.
+    Returns the path to data/landfire_<tag>/landfire_aoi.tif."""
+    import numpy as np
+    import rasterio
+    from rasterio.transform import from_origin
+
+    epsg = utm_epsg(lon, lat)
+    to_utm = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
+    cx, cy = to_utm.transform(lon, lat)
+    n = int(round(size_km * 1000 / res_m))
+    left = round((cx - n * res_m / 2) / res_m) * res_m
+    top = round((cy + n * res_m / 2) / res_m) * res_m
+    bands = np.zeros((8, n, n), dtype="int16")
+    bands[0] = int(round(elevation_m))
+    bands[3] = fuel_code
+    names = [f"{TOPO_VERSION}_{x}" for x in ("Elev", "SlpD", "Asp")] + \
+            [f"SYNTHETIC_{x}" for x in ("FBFM40", "CC", "CH", "CBH", "CBD")]
+    out_dir = ROOT / "data" / f"landfire_{tag}"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    target = out_dir / "landfire_aoi.tif"
+    with rasterio.open(target, "w", driver="GTiff", width=n, height=n, count=8, dtype="int16",
+                       crs=f"EPSG:{epsg}", transform=from_origin(left, top, res_m, res_m),
+                       nodata=-9999, compress="deflate") as dst:
+        dst.write(bands)
+        for i, name in enumerate(names, start=1):
+            dst.set_band_description(i, name)
+    print(f"wrote SYNTHETIC {size_km:g} km area (FBFM40 {fuel_code} everywhere, flat "
+          f"{elevation_m:g} m) at {lat:.4f}N {lon:.4f}E, EPSG:{epsg}: {target}")
+    return target

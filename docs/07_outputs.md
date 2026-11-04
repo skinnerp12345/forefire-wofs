@@ -24,12 +24,13 @@ cases/<case_name>/
   "case_name": "example_25km",
   "status": "CLEAN",
   "wall_clock_s": 17.0,
-  "wind": {"speed_ms": 10.7635, "direction_deg": 225.9034, "u_ms": 7.73, "v_ms": 7.49},
-  "ignition": {"lon": -104.130172, "lat": 35.08289, "x_m": 4000.03, "y_m": 10000.01},
+  "start_time_utc": "2026-05-17T22:00:00Z",
+  "wind": {"source": "constant", "speed_ms": 10.7635, "direction_deg": 225.9034, "u_ms": 7.73, "v_ms": 7.49},
+  "ignition": {"type": "point", "lon": -104.130172, "lat": 35.08289, "x_m": 4000.03, "y_m": 10000.01},
   "dead_fuel_moisture": 0.03,
   "forefire": {"perimeterResolution": 10, "...": "..."},
   "steps": [
-    {"t_s": 1800, "area_ha": 73.2, "max_dist_km": 1.77, "head_run_km": 1.76},
+    {"t_s": 1800, "area_ha": 73.2, "unburned_islands_ha": 0.0, "max_dist_km": 1.77, "head_run_km": 1.76},
     "..."
   ]
 }
@@ -39,9 +40,14 @@ cases/<case_name>/
 |---|---|
 | `status` | `CLEAN`: all steps done. `FAILED@t=Ns(NaN)`: front left the domain at N s ([issue 4](06_known_issues.md#issue-4-the-fire-reaches-the-domain-edge)). `FAILED@t=Ns(EMPTY)`: front collapsed. `TIMEOUT`: ForeFire hung and was killed ([issue 5](06_known_issues.md#issue-5-forefire-can-hang-forever)). Only valid steps are listed in `steps`. |
 | `t_s` | seconds since ignition |
-| `area_ha` | area inside the perimeter, hectares (1 ha = 10,000 m² ≈ 2.47 acres) |
-| `max_dist_km` | distance from the ignition to the farthest point on the perimeter |
-| `head_run_km` | how far the perimeter reaches **in the downwind direction**: the head-fire run |
+| `area_ha` | area inside the outer perimeter(s), hectares (1 ha = 10,000 m² ≈ 2.47 acres). Unburned islands inside are **not** subtracted. |
+| `unburned_islands_ha` | area of unburned islands (holes) inside the perimeter. In the example it's 11.2 ha at 5 h (0.13 % of `area_ha`). Subtract it from `area_ha` for the net burned area. |
+| `max_dist_km` | distance from the ignition (or the initial perimeter's centroid) to the farthest point on the perimeter |
+| `head_run_km` | how far the perimeter reaches **in the downwind direction**, i.e. the head-fire run. With an initial perimeter it's measured from that perimeter's leading edge. With WoFS wind, "downwind" means each member's time-averaged, domain-averaged wind. |
+
+For WoFS ensembles the same fields are written per member, in
+`members/<name>/run_summary.json`, and collected in `ensemble_summary.json`
+([09_wofs_ensemble.md](09_wofs_ensemble.md#outputs)).
 
 **Rates of spread** come from differences between steps. For example, the
 average head-fire rate between 4 h and 5 h is

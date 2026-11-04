@@ -3,6 +3,9 @@ cases/
 
 # LANDFIRE downloads from ffkit-fetch (the bundled example is kept)
 data/landfire_*/
+
+# WoFS summary files (large; put or symlink them under data/wofs/<run>/)
+data/wofs/
 *.zip
 *.aux.xml
 
@@ -17,5 +20,6 @@ dist/
 # your own run configs (the example is kept); remove this line to commit yours
 config/*.yaml
 !config/example_run.yaml
+!config/example_wofs_ensemble.yaml
 
 .DS_Store

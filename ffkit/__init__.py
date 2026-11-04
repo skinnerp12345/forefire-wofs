@@ -18,4 +18,4 @@ from pathlib import Path
 #: in config files are resolved against this, so commands work from any cwd.
 ROOT = Path(__file__).resolve().parents[1]
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"

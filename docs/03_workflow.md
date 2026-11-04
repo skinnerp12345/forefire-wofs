@@ -166,6 +166,14 @@ You should get `MATCH`. Exact numbers vary slightly between computers (see
 
 ---
 
+## WoFS ensemble runs and initial perimeters
+
+The same steps work for an ensemble driven by WoFS forecast wind, starting
+from a known perimeter: set `wind.source: wofs` and `ignition.perimeter` in
+the config. `ffkit-run` then runs every member, and `ffkit-plot` draws
+member and probability maps. See [09_wofs_ensemble.md](09_wofs_ensemble.md)
+and `config/example_wofs_ensemble.yaml`.
+
 ## Recipes
 
 **Change only the wind** (no rebuild needed): edit `wind:` in the config,

@@ -50,3 +50,54 @@ def test_invalid(tmp_path, overrides):
 def test_high_wind_warns(tmp_path):
     with pytest.warns(UserWarning, match="collapsed or hung"):
         load_config(write(tmp_path, wind={"speed_ms": 14, "direction_deg": 270}))
+
+
+WOFS_EXAMPLE = ROOT / "config" / "example_wofs_ensemble.yaml"
+
+
+def test_wofs_example_loads():
+    cfg = load_config(WOFS_EXAMPLE)
+    assert cfg["wind"]["source"] == "wofs"
+    assert cfg["wind"]["members"] == "all" and cfg["wind"]["grid_dx_m"] == 1000
+    assert cfg["ignition"]["perimeter"].startswith(str(ROOT))
+    assert cfg["run"]["start_time_explicit"] is False
+
+
+def test_constant_is_default_source():
+    assert load_config(EXAMPLE)["wind"]["source"] == "constant"
+
+
+def _wofs_cfg(tmp_path, **wind):
+    cfg = yaml.safe_load(WOFS_EXAMPLE.read_text())
+    cfg["wind"].update(wind)
+    p = tmp_path / "w.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    return p
+
+
+def test_wofs_needs_dir(tmp_path):
+    with pytest.raises(ConfigError, match="wofs_dir"):
+        load_config(_wofs_cfg(tmp_path, wofs_dir=None))
+
+
+def test_wofs_bad_members(tmp_path):
+    with pytest.raises(ConfigError, match="members"):
+        load_config(_wofs_cfg(tmp_path, members="some"))
+
+
+def test_ignition_point_and_perimeter_conflict(tmp_path):
+    cfg = yaml.safe_load(WOFS_EXAMPLE.read_text())
+    cfg["ignition"]["lat"], cfg["ignition"]["lon"] = 38.5, -96.5
+    p = tmp_path / "w.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ConfigError, match="exactly ONE"):
+        load_config(p)
+
+
+def test_missing_perimeter_file(tmp_path):
+    cfg = yaml.safe_load(WOFS_EXAMPLE.read_text())
+    cfg["ignition"]["perimeter"] = "data/nope.geojson"
+    p = tmp_path / "w.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ConfigError, match="not found"):
+        load_config(p)

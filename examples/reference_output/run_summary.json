@@ -1,14 +1,17 @@
 {
   "case_name": "example_25km",
   "status": "CLEAN",
-  "wall_clock_s": 16.7286169170402,
+  "wall_clock_s": 16.718458249699324,
+  "start_time_utc": "2026-05-17T22:00:00Z",
   "wind": {
+    "source": "constant",
     "speed_ms": 10.7635,
     "direction_deg": 225.9034,
     "u_ms": 7.729996885053638,
     "v_ms": 7.489998692060037
   },
   "ignition": {
+    "type": "point",
     "lon": -104.130172,
     "lat": 35.08289,
     "x_m": 4000.028063227539,
@@ -26,60 +29,70 @@
     {
       "t_s": 1800,
       "area_ha": 73.17288250350953,
+      "unburned_islands_ha": 0.0,
       "max_dist_km": 1.7607686216367007,
-      "head_run_km": 1.759360580378515
+      "head_run_km": 1.7593605803785157
     },
     {
       "t_s": 3600,
       "area_ha": 334.7420368480682,
+      "unburned_islands_ha": 0.0,
       "max_dist_km": 3.5528878835119224,
       "head_run_km": 3.5527758199609596
     },
     {
       "t_s": 5400,
       "area_ha": 756.3173730163575,
+      "unburned_islands_ha": 0.0,
       "max_dist_km": 5.241772576074453,
-      "head_run_km": 5.241503046922865
+      "head_run_km": 5.2415030469228645
     },
     {
       "t_s": 7200,
       "area_ha": 1368.3871874588012,
+      "unburned_islands_ha": 0.8164439923524857,
       "max_dist_km": 7.009725452880595,
       "head_run_km": 7.009725152181845
     },
     {
       "t_s": 9000,
       "area_ha": 2176.7481111709594,
+      "unburned_islands_ha": 2.5937167389273643,
       "max_dist_km": 8.87908269176654,
       "head_run_km": 8.875644348975953
     },
     {
       "t_s": 10800,
       "area_ha": 3139.9345598968507,
+      "unburned_islands_ha": 3.7481879638791082,
       "max_dist_km": 10.792415108279611,
-      "head_run_km": 10.781284379752876
+      "head_run_km": 10.78128437975288
     },
     {
       "t_s": 12600,
       "area_ha": 4291.114368667602,
+      "unburned_islands_ha": 6.682157129943371,
       "max_dist_km": 12.489951006295923,
-      "head_run_km": 12.479709755858615
+      "head_run_km": 12.479709755858613
     },
     {
       "t_s": 14400,
       "area_ha": 5564.913454901123,
+      "unburned_islands_ha": 6.56245179489851,
       "max_dist_km": 14.031124722192667,
-      "head_run_km": 14.019340411912365
+      "head_run_km": 14.019340411912369
     },
     {
       "t_s": 16200,
       "area_ha": 6934.776451824951,
+      "unburned_islands_ha": 6.537924085700512,
       "max_dist_km": 15.41248561823516,
-      "head_run_km": 15.396009391187748
+      "head_run_km": 15.396009391187746
     },
     {
       "t_s": 18000,
       "area_ha": 8677.094431518555,
+      "unburned_islands_ha": 11.204156387221813,
       "max_dist_km": 16.916441836508852,
       "head_run_km": 16.908964920837136
     }

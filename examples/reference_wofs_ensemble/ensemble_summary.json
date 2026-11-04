@@ -1,0 +1,962 @@
+{
+  "case_name": "example_wofs_flinthills",
+  "start_time_utc": "2026-05-18T23:00:00Z",
+  "duration_hr": 2.0,
+  "ignition": {
+    "type": "perimeter",
+    "file": "data/example_perimeters/flinthills_ellipse.geojson",
+    "n_fronts": 1,
+    "initial_area_ha": 65.6949719127655,
+    "centroid_lon": -96.49999989786194,
+    "centroid_lat": 38.500000022881814,
+    "x_m": 12500.41166117102,
+    "y_m": 12505.318327839654
+  },
+  "wofs": {
+    "dir": "data/wofs/20260518_2300",
+    "schedule": [
+      {
+        "from_t_s": 0.0,
+        "file": "wofs_ALL_00_20260518_2300_2300.nc",
+        "valid_utc": "2026-05-18T23:00:00Z"
+      },
+      {
+        "from_t_s": 150.0,
+        "file": "wofs_ALL_01_20260518_2300_2305.nc",
+        "valid_utc": "2026-05-18T23:05:00Z"
+      },
+      {
+        "from_t_s": 450.0,
+        "file": "wofs_ALL_02_20260518_2300_2310.nc",
+        "valid_utc": "2026-05-18T23:10:00Z"
+      },
+      {
+        "from_t_s": 750.0,
+        "file": "wofs_ALL_03_20260518_2300_2315.nc",
+        "valid_utc": "2026-05-18T23:15:00Z"
+      },
+      {
+        "from_t_s": 1050.0,
+        "file": "wofs_ALL_04_20260518_2300_2320.nc",
+        "valid_utc": "2026-05-18T23:20:00Z"
+      },
+      {
+        "from_t_s": 1350.0,
+        "file": "wofs_ALL_05_20260518_2300_2325.nc",
+        "valid_utc": "2026-05-18T23:25:00Z"
+      },
+      {
+        "from_t_s": 1650.0,
+        "file": "wofs_ALL_06_20260518_2300_2330.nc",
+        "valid_utc": "2026-05-18T23:30:00Z"
+      },
+      {
+        "from_t_s": 1950.0,
+        "file": "wofs_ALL_07_20260518_2300_2335.nc",
+        "valid_utc": "2026-05-18T23:35:00Z"
+      },
+      {
+        "from_t_s": 2250.0,
+        "file": "wofs_ALL_08_20260518_2300_2340.nc",
+        "valid_utc": "2026-05-18T23:40:00Z"
+      },
+      {
+        "from_t_s": 2550.0,
+        "file": "wofs_ALL_09_20260518_2300_2345.nc",
+        "valid_utc": "2026-05-18T23:45:00Z"
+      },
+      {
+        "from_t_s": 2850.0,
+        "file": "wofs_ALL_10_20260518_2300_2350.nc",
+        "valid_utc": "2026-05-18T23:50:00Z"
+      },
+      {
+        "from_t_s": 3150.0,
+        "file": "wofs_ALL_11_20260518_2300_2355.nc",
+        "valid_utc": "2026-05-18T23:55:00Z"
+      },
+      {
+        "from_t_s": 3450.0,
+        "file": "wofs_ALL_12_20260518_2300_0000.nc",
+        "valid_utc": "2026-05-19T00:00:00Z"
+      },
+      {
+        "from_t_s": 3750.0,
+        "file": "wofs_ALL_13_20260518_2300_0005.nc",
+        "valid_utc": "2026-05-19T00:05:00Z"
+      },
+      {
+        "from_t_s": 4050.0,
+        "file": "wofs_ALL_14_20260518_2300_0010.nc",
+        "valid_utc": "2026-05-19T00:10:00Z"
+      },
+      {
+        "from_t_s": 4350.0,
+        "file": "wofs_ALL_15_20260518_2300_0015.nc",
+        "valid_utc": "2026-05-19T00:15:00Z"
+      },
+      {
+        "from_t_s": 4650.0,
+        "file": "wofs_ALL_16_20260518_2300_0020.nc",
+        "valid_utc": "2026-05-19T00:20:00Z"
+      },
+      {
+        "from_t_s": 4950.0,
+        "file": "wofs_ALL_17_20260518_2300_0025.nc",
+        "valid_utc": "2026-05-19T00:25:00Z"
+      },
+      {
+        "from_t_s": 5250.0,
+        "file": "wofs_ALL_18_20260518_2300_0030.nc",
+        "valid_utc": "2026-05-19T00:30:00Z"
+      },
+      {
+        "from_t_s": 5550.0,
+        "file": "wofs_ALL_19_20260518_2300_0035.nc",
+        "valid_utc": "2026-05-19T00:35:00Z"
+      },
+      {
+        "from_t_s": 5850.0,
+        "file": "wofs_ALL_20_20260518_2300_0040.nc",
+        "valid_utc": "2026-05-19T00:40:00Z"
+      },
+      {
+        "from_t_s": 6150.0,
+        "file": "wofs_ALL_21_20260518_2300_0045.nc",
+        "valid_utc": "2026-05-19T00:45:00Z"
+      },
+      {
+        "from_t_s": 6450.0,
+        "file": "wofs_ALL_22_20260518_2300_0050.nc",
+        "valid_utc": "2026-05-19T00:50:00Z"
+      },
+      {
+        "from_t_s": 6750.0,
+        "file": "wofs_ALL_23_20260518_2300_0055.nc",
+        "valid_utc": "2026-05-19T00:55:00Z"
+      },
+      {
+        "from_t_s": 7050.0,
+        "file": "wofs_ALL_24_20260518_2300_0100.nc",
+        "valid_utc": "2026-05-19T01:00:00Z"
+      }
+    ],
+    "grid": {
+      "x0": -3005.0,
+      "y0": -3005.0,
+      "width": 31000.0,
+      "height": 31000.0,
+      "nx": 31,
+      "ny": 31,
+      "dx": 1000.0
+    }
+  },
+  "dead_fuel_moisture": 0.03,
+  "forefire": {
+    "perimeterResolution": 10,
+    "spatialIncrement": 3,
+    "propagationSpeedAdjustmentFactor": 0.6,
+    "windReductionFactor": 0.4,
+    "minSpeed": 0.009
+  },
+  "members": [
+    {
+      "member": "m01",
+      "status": "CLEAN",
+      "wall_clock_s": 3.226621416863054,
+      "mean_wind": {
+        "u_ms": 3.156827349086429,
+        "v_ms": 5.4988986168867875,
+        "speed_ms": 6.340618653628325,
+        "direction_deg": 209.8594253786448
+      },
+      "peak_domain_mean_speed_ms": 13.24291803970701,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 363.1350022819519,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.2049750488543207,
+          "head_run_km": 1.4053391171600307
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 828.3986104675294,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.971537031666291,
+          "head_run_km": 2.671860126573138
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1507.6200872650147,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.844657945125206,
+          "head_run_km": 3.6265902864088164
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 3486.906729425049,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.59335717842208,
+          "head_run_km": 5.160622164467448
+        }
+      ]
+    },
+    {
+      "member": "m02",
+      "status": "CLEAN",
+      "wall_clock_s": 2.6217579999938607,
+      "mean_wind": {
+        "u_ms": 4.797224937995736,
+        "v_ms": 4.380448858983686,
+        "speed_ms": 6.496283499963627,
+        "direction_deg": 227.60012678617807
+      },
+      "peak_domain_mean_speed_ms": 14.556314294673564,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 249.9925247581482,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.5866451347365038,
+          "head_run_km": 0.6910621028420537
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 517.0206557952881,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.842678383713801,
+          "head_run_km": 1.3695417602488305
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1174.8509393173217,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.4584179093655716,
+          "head_run_km": 2.470170303664199
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 3084.0130863098143,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.433443615719927,
+          "head_run_km": 4.911781878191418
+        }
+      ]
+    },
+    {
+      "member": "m03",
+      "status": "CLEAN",
+      "wall_clock_s": 2.2391769578680396,
+      "mean_wind": {
+        "u_ms": 1.2745395904389178,
+        "v_ms": 7.3676188641095015,
+        "speed_ms": 7.4770488091477905,
+        "direction_deg": 189.8145798872966
+      },
+      "peak_domain_mean_speed_ms": 12.275798166717788,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 406.78686678619385,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.402147420158243,
+          "head_run_km": 1.965806191354757
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 976.669643850708,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.424917571734037,
+          "head_run_km": 3.8530671620697796
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1508.18940730896,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.597566717146876,
+          "head_run_km": 5.055188438524798
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2558.212328793335,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.760958136325349,
+          "head_run_km": 5.343520972330938
+        }
+      ]
+    },
+    {
+      "member": "m04",
+      "status": "CLEAN",
+      "wall_clock_s": 1.5039454172365367,
+      "mean_wind": {
+        "u_ms": 1.6985897482809325,
+        "v_ms": 5.681728970935914,
+        "speed_ms": 5.930198245601707,
+        "direction_deg": 196.64437643828757
+      },
+      "peak_domain_mean_speed_ms": 12.0594881276486,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 296.8899549697876,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.85488932203766,
+          "head_run_km": 1.3376327784987607
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 675.3474616912841,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.4606787849728753,
+          "head_run_km": 2.675960363056611
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1225.796183203125,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.740988025234415,
+          "head_run_km": 3.943061470447208
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1857.077923435974,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.787789141614455,
+          "head_run_km": 4.024169133486552
+        }
+      ]
+    },
+    {
+      "member": "m05",
+      "status": "CLEAN",
+      "wall_clock_s": 2.3365099998191,
+      "mean_wind": {
+        "u_ms": 1.6577495021878088,
+        "v_ms": 5.935035797598916,
+        "speed_ms": 6.162206044168316,
+        "direction_deg": 195.6058902740915
+      },
+      "peak_domain_mean_speed_ms": 14.026473439647878,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 347.54003718948366,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.153297758041739,
+          "head_run_km": 1.48206485449502
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 788.0294676086426,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.879653369458585,
+          "head_run_km": 2.969814964806006
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1752.1776112533569,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.4332335451044695,
+          "head_run_km": 4.659802669890756
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2659.059152114868,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 5.556606189448232,
+          "head_run_km": 4.947339961888167
+        }
+      ]
+    },
+    {
+      "member": "m06",
+      "status": "CLEAN",
+      "wall_clock_s": 1.5548568330705166,
+      "mean_wind": {
+        "u_ms": 4.278874506546563,
+        "v_ms": 2.9383857541321383,
+        "speed_ms": 5.190652934155855,
+        "direction_deg": 235.52186188566242
+      },
+      "peak_domain_mean_speed_ms": 10.494624251625368,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 277.7812320732117,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.7417261786097085,
+          "head_run_km": 0.8674256954283337
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 491.1668217536926,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.6901794135087833,
+          "head_run_km": 1.471247798357872
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 990.5941442672729,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.854970419003897,
+          "head_run_km": 2.2148161779953734
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1988.7393826568602,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.361954563928949,
+          "head_run_km": 2.963474150150072
+        }
+      ]
+    },
+    {
+      "member": "m07",
+      "status": "CLEAN",
+      "wall_clock_s": 1.2567097498103976,
+      "mean_wind": {
+        "u_ms": 2.4535117362503107,
+        "v_ms": 4.618076772034214,
+        "speed_ms": 5.229374045937043,
+        "direction_deg": 207.98100754261526
+      },
+      "peak_domain_mean_speed_ms": 11.53502270409543,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 253.9082069114685,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.6230501200035095,
+          "head_run_km": 0.9620847928467338
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 551.9577567642212,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.986510356287148,
+          "head_run_km": 1.9890720558694739
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 912.1989620178223,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.7383672225948126,
+          "head_run_km": 2.7564097697059187
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1644.1980133972168,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.8997516638479177,
+          "head_run_km": 3.36180261219565
+        }
+      ]
+    },
+    {
+      "member": "m08",
+      "status": "CLEAN",
+      "wall_clock_s": 1.8610425828956068,
+      "mean_wind": {
+        "u_ms": 3.0903399863164074,
+        "v_ms": 4.376303651713136,
+        "speed_ms": 5.357446675705118,
+        "direction_deg": 215.22794183708757
+      },
+      "peak_domain_mean_speed_ms": 10.962878627175108,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 340.79094852523804,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.0909112138985253,
+          "head_run_km": 1.1827706118464412
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 782.4934764175415,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.8544645278895167,
+          "head_run_km": 2.289380126099928
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1262.3334630111694,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.090999695188057,
+          "head_run_km": 2.769801444046738
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2276.4345058517456,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.389706175690859,
+          "head_run_km": 3.6558183242819107
+        }
+      ]
+    },
+    {
+      "member": "m09",
+      "status": "CLEAN",
+      "wall_clock_s": 1.6548160421662033,
+      "mean_wind": {
+        "u_ms": 3.5918059764954955,
+        "v_ms": 4.7983416336964355,
+        "speed_ms": 5.993759471855151,
+        "direction_deg": 216.81674636668924
+      },
+      "peak_domain_mean_speed_ms": 11.199547732446943,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 316.5330732879639,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.9535060831077187,
+          "head_run_km": 1.1271873044242202
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 628.3913386787415,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.247697446701356,
+          "head_run_km": 2.011986659092465
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1059.686907485962,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.601231256549786,
+          "head_run_km": 2.7626631920789695
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2083.4686225708006,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.044802251781328,
+          "head_run_km": 3.522264086174364
+        }
+      ]
+    },
+    {
+      "member": "m10",
+      "status": "CLEAN",
+      "wall_clock_s": 1.2902334593236446,
+      "mean_wind": {
+        "u_ms": 0.4930606951677819,
+        "v_ms": 4.155874873525545,
+        "speed_ms": 4.1850214830416705,
+        "direction_deg": 186.76604967648342
+      },
+      "peak_domain_mean_speed_ms": 10.84880721659679,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 263.32631377258303,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.7163388083221494,
+          "head_run_km": 1.1875979246546158
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 585.4758019187927,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.1573391208152737,
+          "head_run_km": 2.4935051916933806
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1120.4515034988403,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.024955117404353,
+          "head_run_km": 3.409025762725363
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1615.729682357788,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.072746267770044,
+          "head_run_km": 3.455244516534785
+        }
+      ]
+    },
+    {
+      "member": "m11",
+      "status": "CLEAN",
+      "wall_clock_s": 1.7500383341684937,
+      "mean_wind": {
+        "u_ms": 1.9547703270858006,
+        "v_ms": 4.667392902141336,
+        "speed_ms": 5.060205878678698,
+        "direction_deg": 202.724626672824
+      },
+      "peak_domain_mean_speed_ms": 12.150186245313572,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 257.57786440582277,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.6426640475829763,
+          "head_run_km": 1.0100742847193505
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 597.9884739570617,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.158708488481103,
+          "head_run_km": 2.1963990648700964
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1169.5794052261353,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.027776540583176,
+          "head_run_km": 3.172211798974797
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2154.0915698471067,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.261884251329127,
+          "head_run_km": 3.821205235117428
+        }
+      ]
+    },
+    {
+      "member": "m12",
+      "status": "CLEAN",
+      "wall_clock_s": 1.9473872920498252,
+      "mean_wind": {
+        "u_ms": 1.9286964338088344,
+        "v_ms": 4.789361489717325,
+        "speed_ms": 5.163124384805606,
+        "direction_deg": 201.93485772430583
+      },
+      "peak_domain_mean_speed_ms": 10.755587202530512,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 344.94518532943727,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.138450833189456,
+          "head_run_km": 1.4786121830706724
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 769.8235950180053,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.812220159144272,
+          "head_run_km": 2.7751090633833155
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1451.4447337799072,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.698799344600645,
+          "head_run_km": 3.753558492996195
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2280.0752050369265,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.743567524948949,
+          "head_run_km": 3.948233565580562
+        }
+      ]
+    },
+    {
+      "member": "m13",
+      "status": "CLEAN",
+      "wall_clock_s": 0.9697273327037692,
+      "mean_wind": {
+        "u_ms": 1.4614811326463748,
+        "v_ms": 4.467205144518644,
+        "speed_ms": 4.7001966878307515,
+        "direction_deg": 198.11591370427135
+      },
+      "peak_domain_mean_speed_ms": 9.64042182668303,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 257.84760869979857,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.6630873656662697,
+          "head_run_km": 1.10211185215787
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 552.559236579895,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.0023581838175994,
+          "head_run_km": 2.2545281028765474
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 754.502303263855,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.423178759442618,
+          "head_run_km": 2.6955084895041748
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1322.5932525482178,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.469011140825289,
+          "head_run_km": 2.9283523869392756
+        }
+      ]
+    },
+    {
+      "member": "m14",
+      "status": "CLEAN",
+      "wall_clock_s": 1.5795616251416504,
+      "mean_wind": {
+        "u_ms": 0.5525876376217617,
+        "v_ms": 5.414732566634456,
+        "speed_ms": 5.4428560393808105,
+        "direction_deg": 185.82701128260942
+      },
+      "peak_domain_mean_speed_ms": 10.151015262017571,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 273.79604020004274,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.7509972710096449,
+          "head_run_km": 1.2922701910018004
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 611.2345633216858,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.232474929624839,
+          "head_run_km": 2.6845558216976535
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1044.4909563674926,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.361485955949782,
+          "head_run_km": 3.7959813838594965
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1942.3886199783326,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.4091713554038,
+          "head_run_km": 3.9387509617962713
+        }
+      ]
+    },
+    {
+      "member": "m15",
+      "status": "CLEAN",
+      "wall_clock_s": 1.2656283751130104,
+      "mean_wind": {
+        "u_ms": 1.7645840937635395,
+        "v_ms": 6.321827611434189,
+        "speed_ms": 6.5634793648380585,
+        "direction_deg": 195.59578014931287
+      },
+      "peak_domain_mean_speed_ms": 11.697917538456501,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 374.57359628829954,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.2812404317187682,
+          "head_run_km": 1.7061527236925158
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 802.8600682601929,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.935182400659334,
+          "head_run_km": 3.1587375700035607
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1190.0163313934327,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.778441885994765,
+          "head_run_km": 3.9895985789418353
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1629.2865524978638,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.82432990370308,
+          "head_run_km": 4.199430102057888
+        }
+      ]
+    },
+    {
+      "member": "m16",
+      "status": "CLEAN",
+      "wall_clock_s": 1.9993560831062496,
+      "mean_wind": {
+        "u_ms": 3.053738983940547,
+        "v_ms": 4.800708492548004,
+        "speed_ms": 5.689650587906148,
+        "direction_deg": 212.46051024671428
+      },
+      "peak_domain_mean_speed_ms": 11.342572454519473,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 336.2077693031311,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.060003384721212,
+          "head_run_km": 1.2697550941403497
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 798.9611208389282,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.895947877101516,
+          "head_run_km": 2.540207339501587
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1599.0105321136475,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.694098965868839,
+          "head_run_km": 3.65031320204644
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 2381.274912640381,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.785139293719041,
+          "head_run_km": 3.9260308447454517
+        }
+      ]
+    },
+    {
+      "member": "m17",
+      "status": "CLEAN",
+      "wall_clock_s": 0.930330625269562,
+      "mean_wind": {
+        "u_ms": 1.7177092278065056,
+        "v_ms": 5.1361814971414885,
+        "speed_ms": 5.415799605124825,
+        "direction_deg": 198.4916421693837
+      },
+      "peak_domain_mean_speed_ms": 12.194037358813688,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 357.4376301940918,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.185867228886863,
+          "head_run_km": 1.5370577556127991
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 740.0318143722534,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.6907090708479076,
+          "head_run_km": 2.8458423401711133
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 998.3638568588257,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.2012235717487565,
+          "head_run_km": 3.2947878743414094
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1278.815901889038,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.2465614380735905,
+          "head_run_km": 3.358516957443424
+        }
+      ]
+    },
+    {
+      "member": "m18",
+      "status": "CLEAN",
+      "wall_clock_s": 1.4407323747873306,
+      "mean_wind": {
+        "u_ms": 2.1988124533787294,
+        "v_ms": 4.553207985086153,
+        "speed_ms": 5.056330602382096,
+        "direction_deg": 205.776593773708
+      },
+      "peak_domain_mean_speed_ms": 12.610773013528508,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 239.8694253326416,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.5439284805356093,
+          "head_run_km": 0.8793646681900391
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 494.82042362213133,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 2.743353964718899,
+          "head_run_km": 1.7447790716400304
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 963.3998348220825,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.584880357698243,
+          "head_run_km": 2.6293454875300486
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1835.8295331283568,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.71636069193217,
+          "head_run_km": 3.2906210168797188
+        }
+      ]
+    },
+    {
+      "member": "mean",
+      "status": "CLEAN",
+      "wall_clock_s": 1.331480875145644,
+      "mean_wind": {
+        "u_ms": 2.2847169099804012,
+        "v_ms": 4.994518404618162,
+        "speed_ms": 5.492280532968063,
+        "direction_deg": 204.58148346567984
+      },
+      "peak_domain_mean_speed_ms": 10.0983684655729,
+      "steps": [
+        {
+          "t_s": 1800,
+          "area_ha": 300.96357407913206,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 1.8997968840794026,
+          "head_run_km": 1.2351726212770773
+        },
+        {
+          "t_s": 3600,
+          "area_ha": 652.4461174713135,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 3.4076186801179578,
+          "head_run_km": 2.4128747209090435
+        },
+        {
+          "t_s": 5400,
+          "area_ha": 1050.6782919784546,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.020753663974545,
+          "head_run_km": 3.135328900505305
+        },
+        {
+          "t_s": 7200,
+          "area_ha": 1755.9229387832643,
+          "unburned_islands_ha": 0.0,
+          "max_dist_km": 4.093034700203112,
+          "head_run_km": 3.475420948281928
+        }
+      ]
+    }
+  ]
+}
