@@ -1,4 +1,4 @@
-# Conda environment for forefire-student-kit.
+# Conda environment for forefire-wofs.
 # Create with:   conda env create -f environment.yml
 # Activate with: conda activate ffkit
 #

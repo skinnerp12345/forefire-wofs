@@ -147,6 +147,12 @@ there were.
 
 ## Example result (Flint Hills, synthetic grass)
 
+> **Proof of concept only.** This example checks the plumbing: reading WoFS
+> files, swapping the wind mid-run, running the ensemble and building the
+> probability maps. Its fuels are synthetic (flat GR2 grass everywhere), and
+> nothing here has been validated against a real fire. Don't use these
+> numbers or maps as a fire forecast.
+
 - **Setup:** `config/example_wofs_ensemble.yaml`, WoFS forecast initialised
   2026-05-18 23:00 UTC (25 files, 23:00–01:00), 25 km flat GR2 grass domain
   centred at 38.5 N, 96.5 W, 1.2 × 0.7 km ellipse perimeter (66 ha), 2 h run.

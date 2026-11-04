@@ -2,13 +2,13 @@ cff-version: 1.2.0
 message: >-
   If you use this kit, please cite it and the ForeFire model it runs
   (see external/forefire/CITATION.cff for ForeFire's own citation).
-title: "forefire-student-kit: ForeFire + LANDFIRE runs with prescribed wind"
+title: "forefire-wofs: ForeFire + LANDFIRE runs driven by WoFS ensemble or prescribed wind"
 type: software
 authors:
   - family-names: Skinner
     given-names: Pat
 license: GPL-3.0-or-later
-repository-code: "https://github.com/skinnerp12345/forefire-student-kit"
+repository-code: "https://github.com/skinnerp12345/forefire-wofs"
 version: 0.2.0
 date-released: 2026-10-06
 references:

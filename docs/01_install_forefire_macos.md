@@ -27,8 +27,8 @@ arm64 conda env and an Intel (x86_64, Rosetta) one.
 ## 1.2 Get the code
 
 ```bash
-git clone --recursive https://github.com/skinnerp12345/forefire-student-kit.git
-cd forefire-student-kit
+git clone --recursive https://github.com/skinnerp12345/forefire-wofs.git
+cd forefire-wofs
 ```
 
 `--recursive` matters. ForeFire's source lives in `external/forefire` as a
@@ -133,7 +133,7 @@ ALL CHECKS PASSED -- ForeFire is installed and working.
 ## 1.8 Updating later
 
 ```bash
-cd forefire-student-kit
+cd forefire-wofs
 git pull
 git submodule update            # only matters if the pinned ForeFire version changed
 bash tools/build_forefire_macos.sh   # only needed if external/forefire changed

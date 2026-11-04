@@ -1,4 +1,11 @@
-# forefire-student-kit
+# forefire-wofs
+
+> This repository grew out of
+> [forefire-student-kit](https://github.com/skinnerp12345/forefire-student-kit),
+> which runs one fire with a constant wind. It adds wind from the WoFS
+> ensemble forecast (Warn-on-Forecast System) and starts from known fire
+> perimeters. **The WoFS ensemble capability is a proof of concept**: it has
+> been tested only on the example below, not validated against real fires.
 
 Run the **[ForeFire](https://github.com/forefireAPI/forefire)** wildland fire
 spread model on real **[LANDFIRE](https://landfire.gov)** fuels and terrain.
@@ -8,7 +15,9 @@ fire with either
 - the **WoFS ensemble forecast** (Warn-on-Forecast System). This runs once
   per member (18 + mean) with wind that varies in space and time, and gives
   a map of the probability of burning
-  ([docs/09_wofs_ensemble.md](docs/09_wofs_ensemble.md)).
+  ([docs/09_wofs_ensemble.md](docs/09_wofs_ensemble.md)). WoFS files are
+  **not** included; the example outputs are proof of concept only
+  ([examples/reference_wofs_ensemble/](examples/reference_wofs_ensemble/README.md)).
 
 ```
  config/my_run.yaml ──► ffkit-build ──► ffkit-run ──► ffkit-plot ──► fire_map.png
@@ -35,8 +44,8 @@ Full instructions, with troubleshooting, are in
 
 ```bash
 # 1. get the code (--recursive also downloads ForeFire itself)
-git clone --recursive https://github.com/skinnerp12345/forefire-student-kit.git
-cd forefire-student-kit
+git clone --recursive https://github.com/skinnerp12345/forefire-wofs.git
+cd forefire-wofs
 
 # 2. create and activate the Python environment (~5 min)
 conda env create -f environment.yml
