@@ -101,3 +101,20 @@ def test_missing_perimeter_file(tmp_path):
     p.write_text(yaml.safe_dump(cfg))
     with pytest.raises(ConfigError, match="not found"):
         load_config(p)
+
+
+@pytest.mark.parametrize("rules", [
+    {"codes": [91], "fill": 102},                                  # not a list
+    [{"codes": [91]}],                                             # no fill
+    [{"codes": [91], "fill": 98}],                                 # fill is non-burnable
+    [{"codes": 91, "fill": "neighbors"}],                          # codes not a list
+    [{"codes": [91], "fill": "neighbors", "max_width_m": -5}],     # bad width
+    [{"codes": [91], "fill": "neighbors", "width": 90}],           # typo'd key
+])
+def test_bad_nonburnable_fill_rejected(tmp_path, rules):
+    cfg = yaml.safe_load(EXAMPLE.read_text())
+    cfg["fuel"]["nonburnable_fill"] = rules
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ConfigError, match="nonburnable_fill"):
+        load_config(p)

@@ -42,3 +42,31 @@ def test_no_override_is_identical_copy(tmp_path):
     out = tmp_path / "fuels.csv"
     fuels.write_case_fuel_table(out, None)
     assert out.read_text() == fuels.FUEL_TABLE.read_text()
+
+
+def test_fill_replaces_narrow_road_with_neighbours_but_keeps_wide_patch():
+    grid = np.full((20, 20), 102)
+    grid[:, 2:12] = 122            # grass-shrub on the left half
+    grid[5, :] = 91                # 1-cell road across everything
+    grid[12:18, 12:18] = 91        # 6x6 "town"
+    out, report = fuels.apply_nonburnable_fill(
+        grid, [{"codes": [91], "max_width_m": 90, "fill": "neighbors"}], cell_m=30)
+    assert (out[12:18, 12:18] == 91).all()       # wide patch untouched
+    assert out[5, 5] == 122 and out[5, 15] == 102  # road takes the fuel around it
+    assert report[0]["cells_replaced"] == 20 and report[0]["cells_unfilled"] == 0
+    assert (grid[5, :] == 91).all()              # input not modified
+
+
+def test_fill_with_fixed_code_replaces_every_cell():
+    grid = np.full((10, 10), 102)
+    grid[3:9, 3:9] = 93
+    out, report = fuels.apply_nonburnable_fill(grid, [{"codes": [93], "fill": 101}], cell_m=30)
+    assert (out[3:9, 3:9] == 101).all() and report[0]["cells_replaced"] == 36
+
+
+def test_fill_leaves_cells_with_no_burnable_neighbour():
+    grid = np.full((5, 5), 98)       # all water...
+    grid[2, :] = 91                  # ...with a road through it
+    out, report = fuels.apply_nonburnable_fill(
+        grid, [{"codes": [91], "max_width_m": 90, "fill": "neighbors"}], cell_m=30)
+    assert (out[2, :] == 91).all() and report[0]["cells_unfilled"] == 5

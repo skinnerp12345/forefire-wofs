@@ -11,8 +11,14 @@ LANDFIRE band 4:
 
 Every code present in a LANDFIRE raster MUST have a row in both files.
 `check_codes` enforces this before a case is built.
+
+`apply_nonburnable_fill` optionally replaces non-burnable cells (roads,
+farmland, ...) in the fuel GRID of one case, driven by the config key
+`fuel.nonburnable_fill`. The LANDFIRE file and the tables are never changed.
 """
 import csv
+
+import numpy as np
 
 from . import ROOT
 
@@ -66,3 +72,91 @@ def write_case_fuel_table(out_path, dead_fuel_moisture=None):
         writer = csv.DictWriter(f, fieldnames=header, delimiter=";", lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def burnable_codes():
+    """Codes whose fuel-bed depth `e` is > 0 (ForeFire spreads fire through them)."""
+    _, rows = read_fuel_table()
+    return {int(r["Index"]) for r in rows if float(r["e"]) > 0}
+
+
+def _window_reduce(mask, k, op, pad):
+    """Combine every cell of `mask` with its k x k neighbourhood (k odd) using
+    `op` (np.logical_and = erosion, np.logical_or = dilation)."""
+    r = k // 2
+    p = np.pad(mask, r, constant_values=pad)
+    out = np.full(mask.shape, pad)
+    h, w = mask.shape
+    for dy in range(k):
+        for dx in range(k):
+            out = op(out, p[dy:dy + h, dx:dx + w])
+    return out
+
+
+def narrow_parts(mask, width_cells):
+    """Cells of `mask` that are NOT covered by any width_cells x width_cells
+    square lying entirely inside `mask`, i.e. the parts of features narrower
+    than width_cells (a morphological opening). Roads 1-2 cells wide go;
+    lakes and towns stay."""
+    k = width_cells if width_cells % 2 else width_cells + 1
+    opened = _window_reduce(_window_reduce(mask, k, np.logical_and, True), k, np.logical_or, False)
+    return mask & ~opened
+
+
+def _fill_from_neighbors(grid, todo, burnable, max_iter=200):
+    """Give each `todo` cell the most common burnable code among its 8
+    neighbours, working inward from the edges until nothing changes. Ties go
+    to the lowest code. Returns the number of cells left unfilled (cells with
+    no burnable cell anywhere nearby, e.g. a road between two lakes)."""
+    burn = np.array(sorted(burnable))
+    h, w = grid.shape
+    for _ in range(max_iter):
+        ys, xs = np.nonzero(todo)
+        if ys.size == 0:
+            break
+        cand = []
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == dx == 0:
+                    continue
+                yy, xx = ys + dy, xs + dx
+                inside = (yy >= 0) & (yy < h) & (xx >= 0) & (xx < w)
+                yy, xx = np.clip(yy, 0, h - 1), np.clip(xx, 0, w - 1)
+                code = grid[yy, xx]
+                ok = inside & ~todo[yy, xx] & np.isin(code, burn)
+                cand.append(np.where(ok, code, 0))
+        cand = np.stack(cand)
+        codes = np.unique(cand[cand > 0])
+        if codes.size == 0:
+            break
+        counts = np.stack([(cand == c).sum(axis=0) for c in codes])
+        has = counts.max(axis=0) > 0
+        grid[ys[has], xs[has]] = codes[counts.argmax(axis=0)][has]
+        todo[ys[has], xs[has]] = False
+    return int(todo.sum())
+
+
+def apply_nonburnable_fill(fbfm, rules, cell_m):
+    """Apply the `fuel.nonburnable_fill` rules (in order) to a fuel grid.
+
+    Each rule: {codes: [..], fill: "neighbors" | <burnable code>,
+                max_width_m: <m> | None}
+    With max_width_m, only parts of features narrower than that are replaced
+    (rounded to a whole, odd number of cells). Returns (new grid, report),
+    where report has one dict per rule with the number of cells changed."""
+    grid = np.array(fbfm, copy=True)
+    burnable = burnable_codes()
+    report = []
+    for rule in rules or []:
+        mask = np.isin(grid, rule["codes"])
+        width = rule.get("max_width_m")
+        if width is not None:
+            mask = narrow_parts(mask, max(1, int(round(width / cell_m))))
+        n = int(mask.sum())
+        unfilled = 0
+        if rule["fill"] == "neighbors":
+            unfilled = _fill_from_neighbors(grid, mask.copy(), burnable)
+        else:
+            grid[mask] = int(rule["fill"])
+        report.append({**rule, "cells_replaced": n - unfilled, "cells_unfilled": unfilled})
+    return grid, report

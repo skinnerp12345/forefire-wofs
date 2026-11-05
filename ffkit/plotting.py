@@ -73,6 +73,9 @@ def plot_case(cfg, zoom=False, fuel_alpha=0.5, barbs_per_side=9):
 
     with rasterio.open(domain["tif"]) as src:
         fbfm = np.flipud(src.read(FBFM40_BAND))   # row 0 = south, like ForeFire
+    if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
+        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
+                                               domain["res_m"][0])
     styles = fuels.read_fuel_styles()
     codes = sorted(int(c) for c in np.unique(fbfm))
     cmap, norm = make_fuel_cmap(codes, styles)
@@ -211,6 +214,9 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     Lx_km, Ly_km = domain["Lx"] / 1000, domain["Ly"] / 1000
     with rasterio.open(domain["tif"]) as src:
         fbfm = np.flipud(src.read(FBFM40_BAND))
+    if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
+        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
+                                               domain["res_m"][0])
     styles = fuels.read_fuel_styles()
     codes = sorted(int(c) for c in np.unique(fbfm))
     cmap, norm = make_fuel_cmap(codes, styles)

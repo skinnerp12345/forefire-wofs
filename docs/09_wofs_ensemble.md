@@ -17,6 +17,9 @@ ffkit-wofs-info config/example_wofs_ensemble.yaml     # is the area inside the W
 ffkit-all config/example_wofs_ensemble.yaml            # build + 19 runs + maps
 ```
 
+If `wofs_dir` is a folder name made of digits and underscores, put it in
+quotes (`wofs_dir: "20240227_2100"`): YAML otherwise reads it as a number.
+
 The example config is `config/example_wofs_ensemble.yaml`. The WoFS files
 themselves are not in the repository: they're large, and each forecast covers
 a different region. Ask your advisor where to find them.

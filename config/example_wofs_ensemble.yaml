@@ -44,3 +44,11 @@ run:
 
 fuel:
   dead_fuel_moisture: 0.03        # fraction (3 %)
+  # Non-burnable cells are barriers unless replaced here. OFF as written; to
+  # turn it ON, uncomment these lines (docs/04_config_reference.md):
+  # nonburnable_fill:
+  #   - codes: [93]               # agriculture -> GR2 grass
+  #     fill: 102
+  #   - codes: [91]               # roads only: developed features narrower than 90 m
+  #     max_width_m: 90
+  #     fill: neighbors           # each cell takes the most common fuel around it

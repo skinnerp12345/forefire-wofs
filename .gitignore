@@ -23,3 +23,7 @@ config/*.yaml
 !config/example_wofs_ensemble.yaml
 
 .DS_Store
+
+# large data kept in the repo folder (WoFS forecast folders, WFIGS downloads)
+/20[0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9]/
+/WFIGS_*.geojson

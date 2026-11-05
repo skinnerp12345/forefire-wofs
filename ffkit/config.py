@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from . import ROOT
+from . import ROOT, fuels
 
 # Known-good ForeFire settings for this fuel/domain setup (30 m LANDFIRE grid,
 # Rothermel model). See docs/05_forefire_parameters.md for what each does.
@@ -39,7 +39,7 @@ DEFAULTS = {
         "timeout_s": 120,
         "max_workers": 4,
     },
-    "fuel": {"dead_fuel_moisture": 0.03},
+    "fuel": {"dead_fuel_moisture": 0.03, "nonburnable_fill": None},
     "forefire": DEFAULT_FOREFIRE,
 }
 
@@ -177,3 +177,31 @@ def validate(cfg):
         warnings.warn(
             f"dead_fuel_moisture={md} is at/above the moisture of extinction of most grass "
             "fuels in fuels.csv (0.15): those fuels will not burn.")
+
+    validate_fill_rules(cfg["fuel"].get("nonburnable_fill"))
+
+
+def validate_fill_rules(rules):
+    """Check fuel.nonburnable_fill: a list of {codes, fill, max_width_m}."""
+    if rules is None:
+        return
+    if not isinstance(rules, list):
+        raise ConfigError("fuel.nonburnable_fill must be a list of rules (each starting with '- ')")
+    burnable = fuels.burnable_codes()
+    for i, rule in enumerate(rules):
+        where = f"fuel.nonburnable_fill[{i}]"
+        if not isinstance(rule, dict) or "codes" not in rule or "fill" not in rule:
+            raise ConfigError(f"{where} needs 'codes' and 'fill'")
+        unknown = set(rule) - {"codes", "fill", "max_width_m"}
+        if unknown:
+            raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)}")
+        codes = rule["codes"]
+        if not isinstance(codes, list) or not codes or not all(isinstance(c, int) for c in codes):
+            raise ConfigError(f"{where}.codes must be a list of FBFM40 codes, e.g. [91, 93]")
+        fill = rule["fill"]
+        if fill != "neighbors" and fill not in burnable:
+            raise ConfigError(f"{where}.fill must be 'neighbors' or a burnable fuel code "
+                              f"in fbfm40_forefire.csv, got {fill!r}")
+        width = rule.get("max_width_m")
+        if width is not None and not (isinstance(width, (int, float)) and width > 0):
+            raise ConfigError(f"{where}.max_width_m must be a positive number of meters or null")

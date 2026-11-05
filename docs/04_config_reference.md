@@ -81,12 +81,40 @@ the wind varies in space and time ([09_wofs_ensemble.md](09_wofs_ensemble.md)).
 | key | default | range | meaning |
 |---|---|---|---|
 | `dead_fuel_moisture` | 0.03 | 0.01–0.40 | Dead fine-fuel moisture as a **fraction** of dry weight (0.03 = 3 %). Overrides the `Md` column for every burnable fuel. A warning is printed at ≥ 0.15, the moisture of extinction of most grass models; above it they stop burning. Set it to `null` to keep the table's own values. |
+| `nonburnable_fill` | `null` (off) | list of rules | Replace non-burnable cells in **this case's** fuel grid. See below. |
 
 Rough guide to dead fuel moisture: 2–4 % is critically dry (red-flag
 afternoon), 6–8 % is moderate, and ≥ 12 % means fire barely spreads in grass.
 
 Changing `dead_fuel_moisture`, `start_time_utc` or `duration_hr` requires
 `ffkit-build` again.
+
+### `fuel.nonburnable_fill`
+
+LANDFIRE marks roads as NB1 (91, urban/developed), and farmland as NB3 (93).
+Both stop the fire completely, because this kit has no spotting. This option
+replaces them in the fuel grid of one case only; the LANDFIRE file and the
+fuel tables are not changed. Rules are applied in order:
+
+```yaml
+fuel:
+  nonburnable_fill:
+    - codes: [93]            # agriculture -> GR2 grass
+      fill: 102
+    - codes: [91]            # roads only: features narrower than 90 m
+      max_width_m: 90
+      fill: neighbors
+```
+
+| key | meaning |
+|---|---|
+| `codes` | list of FBFM40 codes to replace |
+| `fill` | `neighbors`: each cell takes the most common burnable fuel among its 8 neighbours, working inward. Or a burnable code from `fbfm40_forefire.csv`, e.g. `102`. |
+| `max_width_m` | optional. Only replace the parts of features narrower than this (a morphological opening with a square of this width, rounded to an odd number of cells). Roads go; towns and lakes stay. Leave out to replace every cell. |
+
+`ffkit-build` prints how many cells each rule changed. Cells with no burnable
+neighbour at all (e.g. a causeway between two lakes) are left unchanged. The
+fire map shows the replaced fuels, and `run_summary.json` records the rules.
 
 ## `forefire`
 
