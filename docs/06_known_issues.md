@@ -1,6 +1,6 @@
 # 6. Known issues and how the kit handles them
 
-ForeFire is research software. These seven problems were each found the hard
+ForeFire is research software. These problems were each found the hard
 way and confirmed by reading ForeFire's C++ source and by testing. The kit
 works around all of them. **Read this before changing `ffkit/worker.py`,
 `runner.py` or `case_builder.py`**, because the workarounds there are easy to
@@ -163,6 +163,30 @@ Other pitfalls of mid-run wind changes:
 - **A frozen node never restarts.** Once a fire node's speed drops to
   `minSpeed` or below, it is permanently stopped, so a later wind shift
   won't revive a stalled flank (`FireNode.cpp:205`).
+
+## Issue 8: WoFS time attributes one day early after midnight
+
+**Symptom.** `ffkit-wofs-info` reports two forecasts (init times) and a
+valid-time range that ends at 23:55 of the start day instead of running past
+midnight. A run that crosses midnight holds the 23:55 wind for the rest of
+the run, with only a "holding" warning.
+
+**Cause.** This is in the data, not ForeFire. In the 2024-02-27 21:00 UTC
+series (`20240227_2100/`), every file from 00:00 UTC on has both global
+attributes one day early: `wofs_ALL_36_20240227_2100_0000.nc` says
+`init_time = 20240226_210000`, `valid_time = 20240227_000000`; the correct
+times are 2024-02-27 21:00 and 2024-02-28 00:00. Its file name and its
+`START_DATE` attribute are right. The first 36 files (21:00-23:55) are fine.
+Ordering files by those attributes puts the 00-03 UTC files 21 h before the
+run, so they were never used. In that forecast those hours carry the cold
+front (the wind turns from about 260 to 15-25 degrees between 00 and 02 UTC).
+
+**Kit's handling.** `wofs.file_times` takes the times from the file name
+(forecast start date and time, valid clock time rolled over to the next day
+after midnight); the attributes are only compared, and `index_series` warns
+when they disagree ("37 of 73 WoFS files have init_time/valid_time
+attributes that disagree with their file names"). Files with non-standard
+names still use the attributes. Tests: `tests/test_wofs.py`.
 
 ---
 

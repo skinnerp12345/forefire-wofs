@@ -31,8 +31,13 @@ a different region. Ask your advisor where to find them.
 Files are named `wofs_ALL_<step>_<initdate>_<initHHMM>_<validHHMM>.nc`, one
 per 5-min forecast step. For example, `wofs_ALL_12_20260518_2300_0000.nc` is
 step 12 (60 min) of the 23:00 UTC forecast, valid at 00:00 UTC **the next
-day**. The name doesn't carry the valid date, so the kit reads times from the
-global attributes `init_time` / `valid_time` (`YYYYMMDD_HHMMSS`, UTC).
+day**. The kit takes each file's times from its **name**: the forecast start
+date and time, and the valid clock time, rolled over to the next day after
+midnight. The global attributes `init_time` / `valid_time`
+(`YYYYMMDD_HHMMSS`, UTC) are only a cross-check, because some series label
+every time after 00 UTC one day early
+([issue 8](06_known_issues.md#issue-8-wofs-time-attributes-one-day-early-after-midnight)).
+Files whose names don't follow this pattern fall back to the attributes.
 
 The kit uses only these variables:
 
