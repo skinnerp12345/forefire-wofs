@@ -15,3 +15,10 @@ code,name,color
 183,TL3 conifer litter,#274d2a
 185,TL5 high-load conifer litter,#173318
 188,TL8 needle litter,#1f4020
+162,TU2 moderate-load humid timber-shrub,#3d6b3d
+181,TL1 low-load compact conifer litter,#3a5e36
+182,TL2 low-load broadleaf litter,#33572f
+186,TL6 moderate-load broadleaf litter,#213d1f
+189,TL9 very high-load broadleaf litter,#142a14
+144,SH4 low-load humid timber-shrub,#557a33
+145,SH5 high-load dry shrub,#3f5f22
