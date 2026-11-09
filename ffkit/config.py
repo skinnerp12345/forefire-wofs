@@ -41,6 +41,8 @@ DEFAULTS = {
     },
     "fuel": {"dead_fuel_moisture": 0.03, "nonburnable_fill": None},
     "forefire": DEFAULT_FOREFIRE,
+    # Map appearance only (no effect on the fire).
+    "plot": {"wind_barbs": True, "barb_spacing_km": 10.0},
 }
 
 # Above this 10-m wind speed, ForeFire fronts on this setup have been seen
@@ -179,6 +181,12 @@ def validate(cfg):
             "fuels in fuels.csv (0.15): those fuels will not burn.")
 
     validate_fill_rules(cfg["fuel"].get("nonburnable_fill"))
+
+    plot = cfg["plot"]
+    if not isinstance(plot["wind_barbs"], bool):
+        raise ConfigError("plot.wind_barbs must be true or false")
+    if not 1 <= plot["barb_spacing_km"] <= 100:
+        raise ConfigError("plot.barb_spacing_km must be between 1 and 100 km")
 
 
 def validate_fill_rules(rules):

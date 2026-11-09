@@ -103,8 +103,19 @@ def plot():
     from .config import load_config
     p = _config_parser("Plot fuels, wind and fire perimeters for one case.")
     p.add_argument("--zoom", action="store_true", help="zoom in on the burned area")
+    p.add_argument("--no-barbs", action="store_true",
+                   help="draw no wind barbs (overrides plot.wind_barbs in the config)")
+    p.add_argument("--barb-spacing-km", type=float,
+                   help="distance between wind barbs on WoFS maps (overrides plot.barb_spacing_km)")
     a = p.parse_args()
-    _plot_any(load_config(a.config), a.zoom)
+    cfg = load_config(a.config)
+    if a.no_barbs:
+        cfg["plot"]["wind_barbs"] = False
+    if a.barb_spacing_km is not None:
+        if not 1 <= a.barb_spacing_km <= 100:
+            p.error("--barb-spacing-km must be between 1 and 100")
+        cfg["plot"]["barb_spacing_km"] = a.barb_spacing_km
+    _plot_any(cfg, a.zoom)
 
 
 def all_steps():

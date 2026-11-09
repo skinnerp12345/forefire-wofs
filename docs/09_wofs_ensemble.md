@@ -144,7 +144,7 @@ Under `cases/<case_name>/`:
 | `members/<name>/output/perimeter_t*.geojson` | ForeFire's raw perimeters (approximate lon/lat) |
 | `members/<name>/output/perimeters.geojson` | all steps in true lon/lat, for GIS |
 | `members/<name>/wind_frames.npz` | the exact wind fields the run used: `t_s` (switch times), `U`, `V` (frames × ny × nx, m/s, row 0 = south), `extent`, `files` |
-| `output/ensemble_t{H}h_members.png` | every member's perimeter (colours), the ensemble-mean-wind run (black), the initial perimeter (dashed) and ensemble-mean wind barbs, over the fuels |
+| `output/ensemble_t{H}h_members.png` | every member's perimeter (colours), the ensemble-mean-wind run (black), the initial perimeter (dashed) and ensemble-mean wind barbs (one about every `plot.barb_spacing_km`, default 10 km; `plot.wind_barbs: false` or `ffkit-plot --no-barbs` for none), over the fuels |
 | `output/ensemble_t{H}h_probability.png` | probability of fire: the fraction of the 18 members whose perimeter contains each 100 m point; < 10 % unshaded |
 
 Members whose run failed or timed out before a given time count as **no

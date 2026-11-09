@@ -62,6 +62,14 @@ def _plot_initial_perimeter(ax, cfg, domain):
                 label="initial perimeter" if j == 0 else None)
 
 
+def barb_subset(n, dx_km, spacing_km):
+    """Indices of every k-th point of a regular axis with spacing dx_km, so
+    that drawn barbs are about spacing_km apart (k >= 1), starting half a
+    step in so they sit away from the edges."""
+    k = max(1, int(round(spacing_km / dx_km)))
+    return np.arange(k // 2, n, k)
+
+
 def plot_case(cfg, zoom=False, fuel_alpha=0.5, barbs_per_side=9):
     case = cfgmod.case_dir(cfg)
     summary_path = case / "run_summary.json"
@@ -96,8 +104,9 @@ def plot_case(cfg, zoom=False, fuel_alpha=0.5, barbs_per_side=9):
     gx = np.linspace(0, Lx_km, barbs_per_side + 2)[1:-1]
     gy = np.linspace(0, Ly_km, barbs_per_side + 2)[1:-1]
     GX, GY = np.meshgrid(gx, gy)
-    ax.barbs(GX, GY, np.full_like(GX, w["u_ms"] * MS_TO_KT), np.full_like(GY, w["v_ms"] * MS_TO_KT),
-             length=6, linewidth=0.7, color="#1a2f4a", zorder=3)
+    if cfg["plot"]["wind_barbs"]:
+        ax.barbs(GX, GY, np.full_like(GX, w["u_ms"] * MS_TO_KT), np.full_like(GY, w["v_ms"] * MS_TO_KT),
+                 length=6, linewidth=0.7, color="#1a2f4a", zorder=3)
 
     tcmap = plt.get_cmap("Oranges")
     n = len(perims)
@@ -250,11 +259,18 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
         fig, ax = plt.subplots(figsize=(9, 9.6), dpi=140)
         ax.imshow(fbfm, extent=[0, Lx_km, 0, Ly_km], origin="lower", cmap=cmap, norm=norm,
                   interpolation="nearest", alpha=fuel_alpha, zorder=1)
-        wind = _mean_wind_at(case, t)
+        wind = _mean_wind_at(case, t) if cfg["plot"]["wind_barbs"] else None
         if wind is not None:
+            # Thinned to ~barb_spacing_km (the wind grid is ~1 km: on a large
+            # domain every point would be thousands of barbs) and drawn light,
+            # BEHIND the perimeters.
             xc, yc, U, V, fname = wind
-            ax.barbs(*np.meshgrid(xc, yc), U * MS_TO_KT, V * MS_TO_KT, length=5.5,
-                     linewidth=0.6, color="#1a2f4a", zorder=3)
+            spacing = cfg["plot"]["barb_spacing_km"]
+            ii = barb_subset(len(xc), xc[1] - xc[0], spacing)
+            jj = barb_subset(len(yc), yc[1] - yc[0], spacing)
+            ax.barbs(*np.meshgrid(xc[ii], yc[jj]), U[np.ix_(jj, ii)] * MS_TO_KT,
+                     V[np.ix_(jj, ii)] * MS_TO_KT, length=5.5, linewidth=0.7,
+                     color="#5b6b7d", alpha=0.6, zorder=2)
         for m, c in zip(members, colors):
             for j, xy in enumerate(rings.get((m["member"], t), [])):
                 ax.plot(*_closed(xy), "-", color=c, lw=1.0, zorder=4,
@@ -267,9 +283,11 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
                     label="initial perimeter" if j == 0 else None)
         _finish(ax, xlim, ylim)
         ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
+        barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
+                     f"{cfg['plot']['barb_spacing_km']:g} km" if wind is not None else "")
         ax.set_title(f"{summary['case_name']}: WoFS members, {label} (valid {valid})\n"
-                     f"{n_avail}/{len(members)} members have a valid perimeter; barbs = "
-                     f"ensemble-mean 10-m wind (kt)", fontsize=10)
+                     f"{n_avail}/{len(members)} members have a valid perimeter{barb_note}",
+                     fontsize=10)
         out = case / "output" / f"ensemble_t{t / 3600:g}h_members.png"
         out.parent.mkdir(exist_ok=True)
         plt.tight_layout()

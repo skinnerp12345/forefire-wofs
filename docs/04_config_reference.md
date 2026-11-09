@@ -116,6 +116,15 @@ fuel:
 neighbour at all (e.g. a causeway between two lakes) are left unchanged. The
 fire map shows the replaced fuels, and `run_summary.json` records the rules.
 
+## `plot`
+
+Map appearance only; it never changes the fire.
+
+| key | default | meaning |
+|---|---|---|
+| `wind_barbs` | `true` | Draw wind barbs on the fire maps. `ffkit-plot CONFIG --no-barbs` turns them off for one plot. |
+| `barb_spacing_km` | 10 | WoFS maps: distance between barbs (1–100 km), drawn light and behind the perimeters. The wind grid is ~1 km, so every point would be thousands of barbs on a large area. `ffkit-plot CONFIG --barb-spacing-km 5` overrides it. Constant-wind maps always use a 9 × 9 grid of barbs. |
+
 ## `forefire`
 
 Numerical and physics settings, passed straight to ForeFire. Defaults:

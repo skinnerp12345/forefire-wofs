@@ -118,3 +118,13 @@ def test_bad_nonburnable_fill_rejected(tmp_path, rules):
     p.write_text(yaml.safe_dump(cfg))
     with pytest.raises(ConfigError, match="nonburnable_fill"):
         load_config(p)
+
+
+def test_plot_options(tmp_path):
+    cfg = load_config(write(tmp_path))
+    assert cfg["plot"] == {"wind_barbs": True, "barb_spacing_km": 10.0}
+    cfg = load_config(write(tmp_path, plot={"wind_barbs": False, "barb_spacing_km": 5}))
+    assert cfg["plot"]["wind_barbs"] is False and cfg["plot"]["barb_spacing_km"] == 5
+    for bad in ({"wind_barbs": "no"}, {"barb_spacing_km": 0.1}):
+        with pytest.raises(ConfigError, match="plot"):
+            load_config(write(tmp_path, plot=bad))
