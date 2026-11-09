@@ -19,6 +19,7 @@ The layer list below reproduces the bundled example exactly (2020 topography,
 case_builder.py relies on band 1 = elevation and band 4 = FBFM40.
 """
 import time
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -44,37 +45,58 @@ def utm_epsg(lon, lat):
     return (32600 if lat >= 0 else 32700) + zone
 
 
-def aoi_bounds(lat, lon, size_km):
-    """Square box `size_km` on a side centred on (lat, lon), returned as
-    (W, S, E, N) in degrees. The box is built in UTM so it is size_km x
-    size_km in meters, then its corners are converted to lon/lat (taking the
-    outer envelope so the whole square is covered)."""
+# Largest side accepted. Areas above BIG_KM work but are slow to build, run
+# and plot (a 150 x 70 km area is ~11.7 million 30 m cells).
+MAX_KM = 300.0
+BIG_KM = 100.0
+
+
+def check_size(width_km, height_km):
+    """Raise for impossible sizes; warn for very large ones."""
+    for name, v in (("width", width_km), ("height", height_km)):
+        if not 0 < v <= MAX_KM:
+            raise ValueError(f"area {name} must be between 0 and {MAX_KM:g} km, got {v:g}")
+    if max(width_km, height_km) > BIG_KM:
+        cells = width_km * height_km * 1e6 / 900
+        warnings.warn(f"large area ({width_km:g} x {height_km:g} km, ~{cells / 1e6:.1f} million "
+                      "30 m cells): building, running and plotting will be slow; raise "
+                      "run.timeout_s (docs/08_extending.md)")
+
+
+def aoi_bounds(lat, lon, width_km, height_km=None):
+    """Box `width_km` (east-west) x `height_km` (north-south; default = width,
+    i.e. a square) centred on (lat, lon), returned as (W, S, E, N) in degrees.
+    The box is built in UTM so its sides are those lengths in meters, then
+    its corners are converted to lon/lat (taking the outer envelope so the
+    whole box is covered)."""
+    height_km = width_km if height_km is None else height_km
     epsg = utm_epsg(lon, lat)
     to_utm = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
     to_ll = pyproj.Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True)
     cx, cy = to_utm.transform(lon, lat)
-    h = size_km * 500.0
-    corners = [to_ll.transform(cx + sx * h, cy + sy * h) for sx in (-1, 1) for sy in (-1, 1)]
+    hx, hy = width_km * 500.0, height_km * 500.0
+    corners = [to_ll.transform(cx + sx * hx, cy + sy * hy) for sx in (-1, 1) for sy in (-1, 1)]
     lons, lats = zip(*corners)
     return min(lons), min(lats), max(lons), max(lats)
 
 
-def fetch(lat, lon, size_km, email, tag, fuel_version=FUEL_VERSION,
-          poll_s=10, max_wait_s=1800):
-    """Submit, wait for, download and unzip one LFPS job.
+def fetch(lat, lon, width_km, email, tag, fuel_version=FUEL_VERSION,
+          poll_s=10, max_wait_s=1800, height_km=None):
+    """Submit, wait for, download and unzip one LFPS job for a width_km x
+    height_km box (height defaults to width: a square).
     Returns the path to data/landfire_<tag>/landfire_aoi.tif."""
-    if size_km > 100:
-        raise ValueError("size_km > 100 is far larger than ForeFire runs here need")
+    height_km = width_km if height_km is None else height_km
+    check_size(width_km, height_km)
     out_dir = ROOT / "data" / f"landfire_{tag}"
     out_dir.mkdir(parents=True, exist_ok=True)
-    W, S, E, N = aoi_bounds(lat, lon, size_km)
+    W, S, E, N = aoi_bounds(lat, lon, width_km, height_km)
     params = {
         "Email": email,
         "Layer_List": layer_list(fuel_version),
         "Area_of_Interest": f"{W} {S} {E} {N}",
         "Output_Projection": str(utm_epsg(lon, lat)),
     }
-    print(f"submitting LFPS job: {size_km} km box at {lat:.4f}N {lon:.4f}E, "
+    print(f"submitting LFPS job: {width_km:g} x {height_km:g} km box at {lat:.4f}N {lon:.4f}E, "
           f"EPSG:{params['Output_Projection']}")
     r = requests.get(f"{API}/submit", params=params, timeout=60)
     body = r.json()
@@ -114,7 +136,7 @@ def fetch(lat, lon, size_km, email, tag, fuel_version=FUEL_VERSION,
     return target
 
 
-def synthetic(lat, lon, size_km, tag, fuel_code=102, elevation_m=0.0, res_m=30.0):
+def synthetic(lat, lon, width_km, tag, fuel_code=102, elevation_m=0.0, res_m=30.0, height_km=None):
     """Write a SYNTHETIC LANDFIRE-style GeoTIFF: flat terrain and one fuel
     model everywhere, on a UTM grid centred on (lat, lon). No download and no
     email needed. Useful for testing the wind input on its own (no terrain
@@ -127,13 +149,16 @@ def synthetic(lat, lon, size_km, tag, fuel_code=102, elevation_m=0.0, res_m=30.0
     import rasterio
     from rasterio.transform import from_origin
 
+    height_km = width_km if height_km is None else height_km
+    check_size(width_km, height_km)
     epsg = utm_epsg(lon, lat)
     to_utm = pyproj.Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
     cx, cy = to_utm.transform(lon, lat)
-    n = int(round(size_km * 1000 / res_m))
-    left = round((cx - n * res_m / 2) / res_m) * res_m
-    top = round((cy + n * res_m / 2) / res_m) * res_m
-    bands = np.zeros((8, n, n), dtype="int16")
+    nx = int(round(width_km * 1000 / res_m))
+    ny = int(round(height_km * 1000 / res_m))
+    left = round((cx - nx * res_m / 2) / res_m) * res_m
+    top = round((cy + ny * res_m / 2) / res_m) * res_m
+    bands = np.zeros((8, ny, nx), dtype="int16")
     bands[0] = int(round(elevation_m))
     bands[3] = fuel_code
     names = [f"{TOPO_VERSION}_{x}" for x in ("Elev", "SlpD", "Asp")] + \
@@ -141,12 +166,12 @@ def synthetic(lat, lon, size_km, tag, fuel_code=102, elevation_m=0.0, res_m=30.0
     out_dir = ROOT / "data" / f"landfire_{tag}"
     out_dir.mkdir(parents=True, exist_ok=True)
     target = out_dir / "landfire_aoi.tif"
-    with rasterio.open(target, "w", driver="GTiff", width=n, height=n, count=8, dtype="int16",
+    with rasterio.open(target, "w", driver="GTiff", width=nx, height=ny, count=8, dtype="int16",
                        crs=f"EPSG:{epsg}", transform=from_origin(left, top, res_m, res_m),
                        nodata=-9999, compress="deflate") as dst:
         dst.write(bands)
         for i, name in enumerate(names, start=1):
             dst.set_band_description(i, name)
-    print(f"wrote SYNTHETIC {size_km:g} km area (FBFM40 {fuel_code} everywhere, flat "
+    print(f"wrote SYNTHETIC {width_km:g} x {height_km:g} km area (FBFM40 {fuel_code} everywhere, flat "
           f"{elevation_m:g} m) at {lat:.4f}N {lon:.4f}E, EPSG:{epsg}: {target}")
     return target

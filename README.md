@@ -82,7 +82,7 @@ ffkit-all config/my_run.yaml
 | command | what it does | doc |
 |---|---|---|
 | `ffkit-check` | runs a 20-min synthetic fire; confirms ForeFire works and wind pushes the fire downwind | [01](docs/01_install_forefire_macos.md) |
-| `ffkit-fetch --lat --lon --size-km --email --tag` | downloads LANDFIRE data for a new area | [03](docs/03_workflow.md#step-1-optional-get-landfire-data-for-a-new-area) |
+| `ffkit-fetch --lat --lon --size-km (or --width-km --height-km) --email --tag` | downloads LANDFIRE data for a new area | [03](docs/03_workflow.md#step-1-optional-get-landfire-data-for-a-new-area) |
 | `ffkit-build CONFIG` | LANDFIRE GeoTIFF → ForeFire case folder (`data.nc`, `fuels.csv`) | [03](docs/03_workflow.md#step-2-build-the-case) |
 | `ffkit-run CONFIG` | runs ForeFire; saves perimeters + `run_summary.json` | [03](docs/03_workflow.md#step-3-run-forefire) |
 | `ffkit-plot CONFIG [--zoom]` | draws the fire map | [03](docs/03_workflow.md#step-4-plot) |
