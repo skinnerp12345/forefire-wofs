@@ -8,3 +8,36 @@ def test_barb_subset_spacing():
     idx = barb_subset(159, 1.0, 10)          # 1 km wind grid, barbs every ~10 km
     assert idx[0] == 5 and np.all(np.diff(idx) == 10) and idx[-1] < 159
     assert len(barb_subset(31, 1.0, 0.5)) == 31   # finer than the grid -> every point
+
+
+def test_spread_rate_from_two_perimeters():
+    from ffkit.plotting import spread_rates_kmh
+    sq = lambda h: np.array([[-h, -h], [h, -h], [h, h], [-h, h]], float)   # km
+    # a 2 km square grown to a 3 km square in 30 min: every vertex moved
+    # sqrt(2) * 0.5 km (corners) -> 1.41 km/h at the corners
+    r = spread_rates_kmh([sq(1.5)], [sq(1.0)], 1800)[0]
+    assert np.allclose(r, np.sqrt(2) * 0.5 / 0.5)
+    # an unchanged perimeter has zero spread
+    assert np.allclose(spread_rates_kmh([sq(1.0)], [sq(1.0)], 300)[0], 0)
+
+
+def test_percentile_scale_spans_0_to_100():
+    from ffkit.plotting import _spread_norm
+    vals, norm, _ = _spread_norm({"plot": {"spread_scale": "percentile"}},
+                                 [np.array([0.0, 1.0]), np.array([2.0, 3.0])])
+    assert np.allclose(np.concatenate(vals), [0, 100 / 3, 200 / 3, 100])
+
+
+def test_probability_grid_matches_point_in_polygon():
+    from matplotlib.path import Path as MplPath
+    from ffkit.plotting import probability_grid
+    t = np.linspace(0, 2 * np.pi, 300, endpoint=False)
+    star = np.column_stack([5 + (3 + np.sin(5 * t)) * np.cos(t), 5 + (3 + np.sin(5 * t)) * np.sin(t)])
+    sq = np.array([[1, 1], [4, 1], [4, 4], [1, 4]], float)
+    xs, ys, prob = probability_grid({"a": [star], "b": [sq], "c": [star, sq]}, 4, (0, 10), (0, 10), 0.1)
+    GX, GY = np.meshgrid(xs, ys)
+    pts = np.column_stack([GX.ravel(), GY.ravel()])
+    in_star = MplPath(star).contains_points(pts).reshape(GX.shape)
+    in_sq = MplPath(sq).contains_points(pts).reshape(GX.shape)
+    expect = (in_star.astype(int) + in_sq + (in_star | in_sq)) / 4
+    assert (np.abs(prob - expect) < 1e-9).mean() > 0.995     # same except on exact edges

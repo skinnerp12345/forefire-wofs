@@ -42,7 +42,18 @@ DEFAULTS = {
     "fuel": {"dead_fuel_moisture": 0.03, "nonburnable_fill": None},
     "forefire": DEFAULT_FOREFIRE,
     # Map appearance only (no effect on the fire).
-    "plot": {"wind_barbs": True, "barb_spacing_km": 10.0},
+    "plot": {
+        "wind_barbs": True, "barb_spacing_km": 10.0,
+        "background": "fuels",            # fuels | basemap | none
+        "basemap_dir": None,              # data/basemap/<tag> (python -m ffkit.basemap)
+        "reference_perimeter": None,      # polygon outlined on every map (e.g. final perimeter)
+        "reference_label": "reference perimeter",
+        "spread_scale": "fixed",          # fixed | percentile (spread-rate colours)
+        "spread_max_kmh": 3.0,            # fixed scale: red at this rate or faster
+        "animation": False,               # GIF of the mean-wind run at every output step
+        "animation_frame_ms": 150,
+        "local_time": None,               # e.g. {name: CST, utc_offset_hr: -6} (labels only)
+    },
 }
 
 # Above this 10-m wind speed, ForeFire fronts on this setup have been seen
@@ -187,6 +198,25 @@ def validate(cfg):
         raise ConfigError("plot.wind_barbs must be true or false")
     if not 1 <= plot["barb_spacing_km"] <= 100:
         raise ConfigError("plot.barb_spacing_km must be between 1 and 100 km")
+    if plot["background"] not in ("fuels", "basemap", "none"):
+        raise ConfigError("plot.background must be fuels, basemap or none")
+    if plot["background"] == "basemap":
+        if not plot["basemap_dir"] or not resolve_path(plot["basemap_dir"]).is_dir():
+            raise ConfigError("plot.background: basemap needs plot.basemap_dir, a folder made by "
+                              "python -m ffkit.basemap (e.g. data/basemap/<tag>)")
+    if plot["reference_perimeter"] and not resolve_path(plot["reference_perimeter"]).exists():
+        raise ConfigError(f"plot.reference_perimeter not found: {plot['reference_perimeter']}")
+    if plot["spread_scale"] not in ("fixed", "percentile"):
+        raise ConfigError("plot.spread_scale must be fixed or percentile")
+    if not plot["spread_max_kmh"] > 0:
+        raise ConfigError("plot.spread_max_kmh must be positive")
+    if not isinstance(plot["animation"], bool):
+        raise ConfigError("plot.animation must be true or false")
+    if not 20 <= plot["animation_frame_ms"] <= 5000:
+        raise ConfigError("plot.animation_frame_ms must be between 20 and 5000")
+    lt = plot["local_time"]
+    if lt is not None and (not isinstance(lt, dict) or set(lt) != {"name", "utc_offset_hr"}):
+        raise ConfigError("plot.local_time must be {name: CST, utc_offset_hr: -6}")
 
 
 def validate_fill_rules(rules):

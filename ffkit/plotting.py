@@ -23,7 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import rasterio
-from matplotlib.colors import BoundaryNorm, ListedColormap
+from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColormap
 from matplotlib.patches import Patch
 
 from . import config as cfgmod
@@ -170,30 +170,59 @@ def member_colors(n):
     return [colorsys.hsv_to_rgb(i / n, 0.85, 0.62) for i in range(n)]
 
 
+def _fill_rings(rings, xs, ys):
+    """Boolean (len(ys), len(xs)) mask of grid centres inside the rings
+    (even-odd rule), by a scanline fill: one row at a time, the crossings of
+    that row with every ring edge, then the cells between pairs of crossings.
+    Far faster than testing every point against every edge."""
+    edges = []
+    for xy in rings:
+        edges.append(np.column_stack([xy, np.roll(xy, -1, axis=0)]))
+    e = np.vstack(edges)                                  # x1, y1, x2, y2
+    e = e[e[:, 1] != e[:, 3]]
+    ylo, yhi = np.minimum(e[:, 1], e[:, 3]), np.maximum(e[:, 1], e[:, 3])
+    order = np.argsort(ylo)
+    e, ylo, yhi = e[order], ylo[order], yhi[order]
+    mask = np.zeros((len(ys), len(xs)), dtype=bool)
+    for j, y in enumerate(ys):
+        hit = (ylo[:np.searchsorted(ylo, y, side="right")] <= y)
+        k = np.nonzero(hit)[0]
+        k = k[y < yhi[k]]
+        if k.size == 0:
+            continue
+        h = e[k]
+        cross = np.sort(h[:, 0] + (y - h[:, 1]) * (h[:, 2] - h[:, 0]) / (h[:, 3] - h[:, 1]))
+        mask[j] = np.searchsorted(cross, xs) % 2 == 1
+    return mask
+
+
 def probability_grid(rings_by_member, n_members, xlim, ylim, res_km=0.1):
     """Fraction of members whose fire perimeter (outer rings) contains each
     grid point. Members with no perimeter at that time count as 'not
     burning'. Returns (x centres, y centres, prob[ny, nx])."""
     xs = np.arange(xlim[0] + res_km / 2, xlim[1], res_km)
     ys = np.arange(ylim[0] + res_km / 2, ylim[1], res_km)
-    GX, GY = np.meshgrid(xs, ys)
-    pts = np.column_stack([GX.ravel(), GY.ravel()])
-    count = np.zeros(pts.shape[0])
+    count = np.zeros((len(ys), len(xs)))
     for rings in rings_by_member.values():
-        inside = np.zeros(pts.shape[0], dtype=bool)
+        # each member's rings are separate fires: union, not even-odd across rings
+        inside = np.zeros_like(count, dtype=bool)
         for xy in rings:
-            inside |= MplPath(xy).contains_points(pts)
+            inside |= _fill_rings([xy], xs, ys)
         count += inside
-    return xs, ys, (count / n_members).reshape(GY.shape)
+    return xs, ys, count / n_members
 
 
-def _view(all_xy_km, Lx_km, Ly_km, zoom):
+def _view(all_xy_km, Lx_km, Ly_km, zoom, clamp=True):
+    """Map limits: the domain, or (zoom) the drawn shapes plus a margin. With
+    clamp=False (map backgrounds) the view may extend past the domain."""
     if not zoom or not len(all_xy_km):
         return (0, Lx_km), (0, Ly_km)
     allxy = np.vstack(all_xy_km)
     pad = max(1.0, 0.15 * np.ptp(allxy, axis=0).max())
-    return ((max(0, allxy[:, 0].min() - pad), min(Lx_km, allxy[:, 0].max() + pad)),
-            (max(0, allxy[:, 1].min() - pad), min(Ly_km, allxy[:, 1].max() + pad)))
+    lo, hi = allxy.min(axis=0) - pad, allxy.max(axis=0) + pad
+    if clamp:
+        lo, hi = np.maximum(lo, 0), np.minimum(hi, [Lx_km, Ly_km])
+    return (lo[0], hi[0]), (lo[1], hi[1])
 
 
 def _mean_wind_at(case, t_s):
@@ -210,10 +239,160 @@ def _mean_wind_at(case, t_s):
     return xc, yc, fr["U"][k], fr["V"][k], fr["files"][k]
 
 
+# ------------------------------------------------- backgrounds, overlays, spread rate
+
+# Spread-rate colours: black (not moving) -> red (fastest). Chosen by the user
+# for the ensemble-mean "spread" maps and the animation.
+SPREAD_CMAP = LinearSegmentedColormap.from_list(
+    "black_red", ["#000000", "#3b0000", "#870000", "#cc0000", "#ff2b1a"])
+REFERENCE_COLOR = "#6a3d9a"
+
+
+def _plot_opts(cfg):
+    return cfg.get("plot") or {}
+
+
+def _load_background(cfg, domain):
+    """('fuels', (fbfm, cmap, norm)) | ('basemap', layers) | ('none', None)."""
+    kind = _plot_opts(cfg).get("background", "fuels")
+    if kind == "basemap":
+        from . import basemap
+        return "basemap", basemap.load(cfgmod.resolve_path(_plot_opts(cfg)["basemap_dir"]))
+    if kind == "none":
+        return "none", None
+    with rasterio.open(domain["tif"]) as src:
+        fbfm = np.flipud(src.read(FBFM40_BAND))
+    if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
+        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
+                                               domain["res_m"][0])
+    codes = sorted(int(c) for c in np.unique(fbfm))
+    cmap, norm = make_fuel_cmap(codes, fuels.read_fuel_styles())
+    return "fuels", (fbfm, cmap, norm)
+
+
+def _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha=0.5):
+    kind, data = bg
+    if kind == "fuels":
+        fbfm, cmap, norm = data
+        ax.imshow(fbfm, extent=[0, domain["Lx"] / 1000, 0, domain["Ly"] / 1000], origin="lower",
+                  cmap=cmap, norm=norm, interpolation="nearest", alpha=fuel_alpha, zorder=1)
+    elif kind == "basemap":
+        from . import basemap
+        basemap.draw(ax, data, domain, xlim, ylim)
+
+
+def _finish_map(ax, bg, domain, xlim, ylim):
+    _finish(ax, xlim, ylim)
+    if bg[0] == "basemap":
+        from . import basemap
+        basemap.scale_bar(ax, xlim, ylim)
+        basemap.locator(ax.figure, ax, bg[1], domain, xlim, ylim)
+
+
+def _reference_rings_km(cfg, domain):
+    """Outer rings of plot.reference_perimeter (e.g. the final fire
+    perimeter), in local km, or []."""
+    path = _plot_opts(cfg).get("reference_perimeter")
+    if not path:
+        return []
+    from . import basemap
+    from . import perimeter as perim
+    rings, _ = perim.read_perimeter(cfgmod.resolve_path(path))
+    to_local = basemap.local_converter(domain)
+    return [np.column_stack(to_local(r[:, 0], r[:, 1])) for r in rings]
+
+
+def _draw_reference(ax, rings, cfg):
+    """A wide, pale band BEHIND the fire lines: members use every hue, so a
+    thin coloured line could be mistaken for a member."""
+    label = _plot_opts(cfg).get("reference_label", "reference perimeter")
+    for j, xy in enumerate(rings):
+        ax.plot(*_closed(xy), "-", color=REFERENCE_COLOR, lw=4.0, alpha=0.4, zorder=3,
+                solid_capstyle="round", label=label if j == 0 else None)
+
+
+def spread_rates_kmh(curr_rings, prev_rings, dt_s):
+    """Local spread rate at every vertex of the current perimeter: the
+    distance (along the shortest line) from the vertex to the PREVIOUS
+    perimeter, divided by the time between them. Rings in km; result in km/h,
+    one array per current ring. A vertex that has not moved gets ~0."""
+    import shapely
+    segs = []
+    for xy in prev_rings:
+        closed = np.vstack([xy, xy[:1]])
+        segs.append(np.stack([closed[:-1], closed[1:]], axis=1))
+    tree = shapely.STRtree(shapely.linestrings(np.concatenate(segs)))
+    out = []
+    for xy in curr_rings:
+        _, d = tree.query_nearest(shapely.points(xy), return_distance=True, all_matches=False)
+        out.append(d / (dt_s / 3600.0))
+    return out
+
+
+def _spread_norm(cfg, rates):
+    """(values to colour, Normalize, colourbar label) for the spread colours."""
+    from matplotlib.colors import Normalize
+    opts = _plot_opts(cfg)
+    if opts.get("spread_scale", "fixed") == "percentile":
+        allr = np.concatenate(rates) if rates else np.zeros(1)
+        ranks = np.argsort(np.argsort(allr))
+        pct = 100.0 * ranks / max(len(allr) - 1, 1)
+        split = np.cumsum([len(r) for r in rates])[:-1]
+        return (np.split(pct, split), Normalize(0, 100),
+                "spread rate, percentile within this perimeter (red = fastest)")
+    vmax = float(opts.get("spread_max_kmh", 3.0))
+    return rates, Normalize(0, vmax), f"local spread rate (km/h; red = {vmax:g} or more)"
+
+
+def _draw_gradient(ax, rings, values, norm, lw=2.0):
+    from matplotlib.collections import LineCollection
+    for xy, v in zip(rings, values):
+        closed = np.vstack([xy, xy[:1]])
+        vv = np.append(v, v[:1])
+        segs = np.stack([closed[:-1], closed[1:]], axis=1)
+        lc = LineCollection(segs, cmap=SPREAD_CMAP, norm=norm, linewidths=lw, zorder=6.5,
+                            capstyle="round")
+        lc.set_array(0.5 * (vv[:-1] + vv[1:]))
+        ax.add_collection(lc)
+    return ax.collections[-1] if rings else None
+
+
+def _barbs(ax, cfg, case, t):
+    """Thinned ensemble-mean wind barbs (behind the fire). Returns True if drawn."""
+    wind = _mean_wind_at(case, t) if cfg["plot"]["wind_barbs"] else None
+    if wind is None:
+        return False
+    xc, yc, U, V, fname = wind
+    spacing = cfg["plot"]["barb_spacing_km"]
+    ii = barb_subset(len(xc), xc[1] - xc[0], spacing)
+    jj = barb_subset(len(yc), yc[1] - yc[0], spacing)
+    ax.barbs(*np.meshgrid(xc[ii], yc[jj]), U[np.ix_(jj, ii)] * MS_TO_KT,
+             V[np.ix_(jj, ii)] * MS_TO_KT, length=5.5, linewidth=0.7,
+             color="#5b6b7d", alpha=0.6, zorder=2)
+    return True
+
+
+def _time_label(cfg, start_utc, t_s):
+    from datetime import timedelta
+    from .wofs import parse_utc
+    t = parse_utc(start_utc) + timedelta(seconds=int(t_s))
+    lab = t.strftime("%H:%M UTC")
+    lt = _plot_opts(cfg).get("local_time")
+    if lt:
+        lab += (t + timedelta(hours=lt["utc_offset_hr"])).strftime(f" (%-I:%M %p {lt['name']})")
+    return lab
+
+
 def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
-    """Two maps per output time (every whole hour, plus the last step):
-    members_*.png (every member's perimeter, ensemble mean in black) and
-    probability_*.png. Returns the list of files written."""
+    """Three maps per output hour (plus the last step), and optionally an
+    animation of the ensemble-mean-wind run:
+      ensemble_t{H}h_members.png      every member's perimeter, mean-wind run in black
+      ensemble_t{H}h_probability.png  fraction of members burning each point
+      ensemble_t{H}h_spread.png       mean-wind run only, coloured by local spread
+                                      rate (black = not moving -> red = fastest)
+      ensemble_mean_animation.gif     plot.animation: the spread map at EVERY output step
+    Background: plot.background (fuels | basemap | none). plot.reference_perimeter
+    (e.g. the final fire perimeter) is outlined on every map."""
     case = cfgmod.case_dir(cfg)
     summary_path = case / "ensemble_summary.json"
     if not summary_path.exists():
@@ -221,56 +400,49 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     summary = json.loads(summary_path.read_text())
     domain = geo.load_domain(case / "domain.json")
     Lx_km, Ly_km = domain["Lx"] / 1000, domain["Ly"] / 1000
-    with rasterio.open(domain["tif"]) as src:
-        fbfm = np.flipud(src.read(FBFM40_BAND))
-    if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
-        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
-                                               domain["res_m"][0])
-    styles = fuels.read_fuel_styles()
-    codes = sorted(int(c) for c in np.unique(fbfm))
-    cmap, norm = make_fuel_cmap(codes, styles)
+    bg = _load_background(cfg, domain)
     initial = _initial_fronts_km(cfg, domain) if summary["ignition"]["type"] == "perimeter" else []
+    reference = _reference_rings_km(cfg, domain)
 
     members = [m for m in summary["members"] if m["member"] != "mean"]
     colors = member_colors(len(members))
-    times = sorted({s["t_s"] for m in summary["members"] for s in m["steps"]} |
-                   set(_requested_times(cfg)))
-    if hours_only:
-        times = [t for t in times if t % 3600 == 0 or t == times[-1]]
+    all_times = sorted({s["t_s"] for m in summary["members"] for s in m["steps"]} |
+                       set(_requested_times(cfg)))
+    times = [t for t in all_times if t % 3600 == 0 or t == all_times[-1]] if hours_only else all_times
 
-    # every member's outer rings at every time (km)
+    # every member's outer rings at the map times (km); the mean-wind run at EVERY step
     rings = {}
     for m in summary["members"]:
-        for t in times:
+        steps = {s["t_s"] for s in m["steps"]}
+        want = all_times if m["member"] == "mean" else times
+        for t in want:
             path = case / "members" / m["member"] / "output" / f"perimeter_t{t:05d}.geojson"
-            polys = read_polygons(path, domain) if path.exists() else None
-            if polys and any(s["t_s"] == t for s in m["steps"]):
+            polys = read_polygons(path, domain) if (path.exists() and t in steps) else None
+            if polys:
                 rings[(m["member"], t)] = [p[0] / 1000 for p in polys]
+    mean_times = sorted(t for (n, t) in rings if n == "mean")
 
-    all_xy = [xy for rr in rings.values() for xy in rr] + initial
-    xlim, ylim = _view(all_xy, Lx_km, Ly_km, zoom)
+    def mean_rates(t):
+        """Spread rate along the mean-wind run's perimeter at time t (vs the step before)."""
+        k = mean_times.index(t)
+        prev, t_prev = (rings[("mean", mean_times[k - 1])], mean_times[k - 1]) if k else (initial, 0)
+        if not prev:
+            return None
+        return spread_rates_kmh(rings[("mean", t)], prev, t - t_prev)
+
+    all_xy = [xy for rr in rings.values() for xy in rr] + initial + reference
+    clamp = bg[0] == "fuels"
+    xlim, ylim = _view(all_xy, Lx_km, Ly_km, zoom, clamp=clamp)
     written = []
     for t in times:
         label = f"t+{t / 3600:g} h"
-        valid = _valid_label(summary["start_time_utc"], t)
+        valid = _time_label(cfg, summary["start_time_utc"], t)
         n_avail = sum((m["member"], t) in rings for m in members)
 
         # ---- members ("spaghetti") map
-        fig, ax = plt.subplots(figsize=(9, 9.6), dpi=140)
-        ax.imshow(fbfm, extent=[0, Lx_km, 0, Ly_km], origin="lower", cmap=cmap, norm=norm,
-                  interpolation="nearest", alpha=fuel_alpha, zorder=1)
-        wind = _mean_wind_at(case, t) if cfg["plot"]["wind_barbs"] else None
-        if wind is not None:
-            # Thinned to ~barb_spacing_km (the wind grid is ~1 km: on a large
-            # domain every point would be thousands of barbs) and drawn light,
-            # BEHIND the perimeters.
-            xc, yc, U, V, fname = wind
-            spacing = cfg["plot"]["barb_spacing_km"]
-            ii = barb_subset(len(xc), xc[1] - xc[0], spacing)
-            jj = barb_subset(len(yc), yc[1] - yc[0], spacing)
-            ax.barbs(*np.meshgrid(xc[ii], yc[jj]), U[np.ix_(jj, ii)] * MS_TO_KT,
-                     V[np.ix_(jj, ii)] * MS_TO_KT, length=5.5, linewidth=0.7,
-                     color="#5b6b7d", alpha=0.6, zorder=2)
+        fig, ax = plt.subplots(figsize=(11, 7), dpi=140)
+        _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
+        barbs = _barbs(ax, cfg, case, t)
         for m, c in zip(members, colors):
             for j, xy in enumerate(rings.get((m["member"], t), [])):
                 ax.plot(*_closed(xy), "-", color=c, lw=1.0, zorder=4,
@@ -278,54 +450,126 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
         for j, xy in enumerate(rings.get(("mean", t), [])):
             ax.plot(*_closed(xy), "-", color="k", lw=2.2, zorder=5,
                     label="ens. mean wind" if j == 0 else None)
+        _draw_reference(ax, reference, cfg)
         for j, xy in enumerate(initial):
             ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
                     label="initial perimeter" if j == 0 else None)
-        _finish(ax, xlim, ylim)
+        _finish_map(ax, bg, domain, xlim, ylim)
         ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
         barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
-                     f"{cfg['plot']['barb_spacing_km']:g} km" if wind is not None else "")
+                     f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
         ax.set_title(f"{summary['case_name']}: WoFS members, {label} (valid {valid})\n"
                      f"{n_avail}/{len(members)} members have a valid perimeter{barb_note}",
                      fontsize=10)
-        out = case / "output" / f"ensemble_t{t / 3600:g}h_members.png"
-        out.parent.mkdir(exist_ok=True)
-        plt.tight_layout()
-        plt.savefig(out, bbox_inches="tight")
-        plt.close(fig)
-        written.append(out)
+        written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_members.png"))
 
         # ---- probability map
         by_member = {m["member"]: rings[(m["member"], t)] for m in members if (m["member"], t) in rings}
         xs, ys, prob = probability_grid(by_member, len(members), xlim, ylim)
-        fig, ax = plt.subplots(figsize=(9, 9.6), dpi=140)
+        fig, ax = plt.subplots(figsize=(11, 7.6), dpi=140)
+        _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
         pcm = ax.pcolormesh(xs, ys, np.ma.masked_less(prob, 0.1),
                             cmap=ListedColormap(np.array(PROB_COLORS) / 255.0),
-                            norm=BoundaryNorm(PROB_LEVELS, 9), shading="nearest", zorder=2)
+                            norm=BoundaryNorm(PROB_LEVELS, 9), shading="nearest", zorder=2,
+                            alpha=0.85 if bg[0] == "basemap" else 1.0)
         for j, xy in enumerate(rings.get(("mean", t), [])):
             ax.plot(*_closed(xy), "-", color="k", lw=1.6, zorder=5,
                     label="ens. mean wind" if j == 0 else None)
+        _draw_reference(ax, reference, cfg)
         for j, xy in enumerate(initial):
             ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
                     label="initial perimeter" if j == 0 else None)
-        _finish(ax, xlim, ylim)
-        if initial or ("mean", t) in rings:
-            ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
-        cb = fig.colorbar(pcm, ax=ax, orientation="horizontal", fraction=0.045, pad=0.08,
+        _finish_map(ax, bg, domain, xlim, ylim)
+        ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
+        cb = fig.colorbar(pcm, ax=ax, orientation="horizontal", fraction=0.045, pad=0.1,
                           ticks=PROB_LEVELS)
         cb.ax.set_xticklabels([f"{int(round(v * 100))}%" for v in PROB_LEVELS])
         cb.set_label(f"probability of fire (fraction of {len(members)} members)")
         ax.set_title(f"{summary['case_name']}: probability of fire, {label} (valid {valid})\n"
                      f"members without a valid perimeter at this time count as no fire "
                      f"({len(members) - n_avail} of {len(members)})", fontsize=10)
-        out = case / "output" / f"ensemble_t{t / 3600:g}h_probability.png"
-        plt.tight_layout()
-        plt.savefig(out, bbox_inches="tight")
-        plt.close(fig)
-        written.append(out)
+        written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_probability.png"))
+
+        # ---- spread map: the ensemble-mean-wind run, coloured by local spread rate
+        if ("mean", t) in rings:
+            fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                                    rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha)
+            written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_spread.png"))
+
+    if _plot_opts(cfg).get("animation") and mean_times:
+        written.append(_animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                                     rings, mean_times, mean_rates, fuel_alpha))
     for p in written:
         print(f"wrote {p}")
     return written
+
+
+def _save(fig, out):
+    out.parent.mkdir(exist_ok=True)
+    plt.tight_layout()
+    plt.savefig(out, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
+def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                  mean_rings, rates, t, label, valid, fuel_alpha, history=()):
+    """One spread map (also one animation frame)."""
+    fig, ax = plt.subplots(figsize=(11, 7.6), dpi=140 if not history else 90)
+    _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
+    barbs = _barbs(ax, cfg, case, t)
+    for j, xy in enumerate(history):                       # earlier hourly perimeters (animation)
+        ax.plot(*_closed(xy), "-", color="#8c8c8c", lw=0.6, zorder=4,
+                label="earlier perimeters (hourly)" if j == 0 else None)
+    _draw_reference(ax, reference, cfg)
+    for j, xy in enumerate(initial):
+        ax.plot(*_closed(xy), "--", color="#555555", lw=0.9, zorder=6,
+                label="initial perimeter" if j == 0 else None)
+    if rates is not None:
+        values, norm, cb_label = _spread_norm(cfg, rates)
+        lc = _draw_gradient(ax, mean_rings, values, norm)
+        cb = fig.colorbar(lc, ax=ax, orientation="horizontal", fraction=0.045, pad=0.1,
+                          extend="max" if _plot_opts(cfg).get("spread_scale", "fixed") == "fixed" else "neither")
+        cb.set_label(cb_label)
+    else:
+        for xy in mean_rings:
+            ax.plot(*_closed(xy), "-", color="k", lw=2.0, zorder=6.5)
+    _finish_map(ax, bg, domain, xlim, ylim)
+    ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
+    barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
+                 f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
+    ax.set_title(f"{summary['case_name']}: ensemble-mean-wind run, {label} (valid {valid})\n"
+                 f"perimeter coloured by local spread rate since the previous output{barb_note}",
+                 fontsize=10)
+    return fig, ax
+
+
+def _animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                  rings, mean_times, mean_rates, fuel_alpha):
+    """GIF of the spread map at every output step of the mean-wind run."""
+    import io
+    from PIL import Image
+    frames, history = [], []
+    for t in mean_times:
+        label = f"t+{t / 3600:g} h"
+        valid = _time_label(cfg, summary["start_time_utc"], t)
+        fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                                rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha,
+                                history=list(history))
+        buf = io.BytesIO()
+        plt.tight_layout()
+        fig.savefig(buf, format="png")
+        plt.close(fig)
+        buf.seek(0)
+        frames.append(Image.open(buf).convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT))
+        if t % 3600 == 0:
+            history.extend(rings[("mean", t)])
+    ms = int(_plot_opts(cfg).get("animation_frame_ms", 150))
+    durations = [ms] * (len(frames) - 1) + [max(ms, 2000)]          # hold the last frame
+    out = case / "output" / "ensemble_mean_animation.gif"
+    frames[0].save(out, save_all=True, append_images=frames[1:], duration=durations, loop=0,
+                   optimize=True)
+    return out
 
 
 def _requested_times(cfg):

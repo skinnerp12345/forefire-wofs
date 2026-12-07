@@ -123,6 +123,14 @@ Map appearance only; it never changes the fire.
 | key | default | meaning |
 |---|---|---|
 | `wind_barbs` | `true` | Draw wind barbs on the fire maps. `ffkit-plot CONFIG --no-barbs` turns them off for one plot. |
+| `background` | `fuels` | Map background: `fuels` (LANDFIRE fuel colours), `basemap` (Census state/county lines, towns, roads, lakes and streams, with a scale bar and a locator map; needs `basemap_dir`), or `none`. |
+| `basemap_dir` | `null` | Folder of background layers made once (needs internet) with `python -m ffkit.basemap --landfire <landfire_tif> --tag <tag>`, e.g. `data/basemap/<tag>`. |
+| `reference_perimeter` | `null` | A polygon file (lon/lat) outlined on every WoFS map as a wide pale band, e.g. the fire's final perimeter; `reference_label` names it in the legend. |
+| `spread_scale` | `fixed` | Colours of the spread maps and animation (black = not moving → red = fastest). `fixed`: the same km/h scale for every map; `percentile`: rank within each perimeter (red = its fastest points). |
+| `spread_max_kmh` | 3 | `fixed` scale: full red at this local spread rate or faster. |
+| `animation` | `false` | Also write `ensemble_mean_animation.gif`: the spread map at every output step. Use a short `run.output_interval_min` (e.g. 5) for a smooth animation. |
+| `animation_frame_ms` | 150 | Time per GIF frame (the last frame is held 2 s). |
+| `local_time` | `null` | e.g. `{name: CST, utc_offset_hr: -6}`: adds local clock time to map titles. |
 | `barb_spacing_km` | 10 | WoFS maps: distance between barbs (1–100 km), drawn light and behind the perimeters. The wind grid is ~1 km, so every point would be thousands of barbs on a large area. `ffkit-plot CONFIG --barb-spacing-km 5` overrides it. Constant-wind maps always use a 9 × 9 grid of barbs. |
 
 ## `forefire`

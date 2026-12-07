@@ -120,6 +120,7 @@ ffkit/                    the Python package; every module has a docstring expla
   forefire_io.py          data.nc writer (ported from ForeFire)
   runner.py / worker.py   runs ForeFire in a separate process per run (ffkit-run)
   wofs.py                 WoFS files -> nearest-time, nearest-cell wind fields
+  basemap.py              Census background map layers (python -m ffkit.basemap)
   perimeter.py            initial fire perimeter -> ForeFire fire fronts
   plotting.py             fire maps, ensemble member + probability maps (ffkit-plot)
   check.py                install self-test (ffkit-check)
