@@ -41,3 +41,34 @@ def test_probability_grid_matches_point_in_polygon():
     in_sq = MplPath(sq).contains_points(pts).reshape(GX.shape)
     expect = (in_star.astype(int) + in_sq + (in_star | in_sq)) / 4
     assert (np.abs(prob - expect) < 1e-9).mean() > 0.995     # same except on exact edges
+
+
+def test_animation_frames_have_one_size(tmp_path, monkeypatch):
+    """Regression: frames after the first hour were drawn at a lower dpi, so
+    the GIF showed small frames on top of the large first one."""
+    import json
+    from PIL import Image
+    from ffkit import plotting
+    sq = lambda h: np.array([[-h, -h], [h, -h], [h, h], [-h, h]], float) + 10
+    rings = {("mean", t): [sq(1 + t / 3600)] for t in (1800, 3600, 5400)}
+    cfg = {"plot": {"animation_frame_ms": 100, "wind_barbs": False, "barb_spacing_km": 10}}
+    case = tmp_path
+    (case / "output").mkdir()
+    summary = {"case_name": "t", "start_time_utc": "2024-02-27T21:00:00Z"}
+    domain = {"Lx": 20000.0, "Ly": 20000.0}
+    seen = []
+    real_save = Image.Image.save
+
+    def spy(self, fp, *a, **kw):                     # record every frame's size
+        seen.extend([self.size] + [f.size for f in kw.get("append_images", [])])
+        return real_save(self, fp, *a, **kw)
+    monkeypatch.setattr(Image.Image, "save", spy)
+    plotting._animate_mean(cfg, case, summary, domain, ("none", None), (0, 20), (0, 20),
+                           [sq(1)], [], rings, [1800, 3600, 5400],
+                           lambda t: [np.full(4, t / 3600)], 0.5)
+    assert len(seen) >= 3 and len(set(seen)) == 1    # frame 3 has an hourly "history" line
+
+
+def test_elapsed_label():
+    from ffkit.plotting import _elapsed
+    assert (_elapsed(3600), _elapsed(18300), _elapsed(300)) == ("t+1 h", "t+5:05", "t+0:05")

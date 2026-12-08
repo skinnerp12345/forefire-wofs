@@ -372,6 +372,13 @@ def _barbs(ax, cfg, case, t):
     return True
 
 
+def _elapsed(t_s):
+    """'t+5 h' on the hour, else 't+5:05' (hours:minutes since the start)."""
+    t_s = int(round(t_s))
+    h, m = divmod(t_s // 60, 60)
+    return f"t+{h} h" if m == 0 else f"t+{h}:{m:02d}"
+
+
 def _time_label(cfg, start_utc, t_s):
     from datetime import timedelta
     from .wofs import parse_utc
@@ -435,7 +442,7 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     xlim, ylim = _view(all_xy, Lx_km, Ly_km, zoom, clamp=clamp)
     written = []
     for t in times:
-        label = f"t+{t / 3600:g} h"
+        label = _elapsed(t)
         valid = _time_label(cfg, summary["start_time_utc"], t)
         n_avail = sum((m["member"], t) in rings for m in members)
 
@@ -512,10 +519,13 @@ def _save(fig, out):
     return out
 
 
+ANIMATION_DPI = 100      # every GIF frame must have the SAME pixel size
+
+
 def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                  mean_rings, rates, t, label, valid, fuel_alpha, history=()):
-    """One spread map (also one animation frame)."""
-    fig, ax = plt.subplots(figsize=(11, 7.6), dpi=140 if not history else 90)
+                  mean_rings, rates, t, label, valid, fuel_alpha, history=(), dpi=140):
+    """One spread map (also one animation frame, with dpi=ANIMATION_DPI)."""
+    fig, ax = plt.subplots(figsize=(11, 7.6), dpi=dpi)
     _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
     barbs = _barbs(ax, cfg, case, t)
     for j, xy in enumerate(history):                       # earlier hourly perimeters (animation)
@@ -550,18 +560,23 @@ def _animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference
     import io
     from PIL import Image
     frames, history = [], []
+    size = None
     for t in mean_times:
-        label = f"t+{t / 3600:g} h"
+        label = _elapsed(t)
         valid = _time_label(cfg, summary["start_time_utc"], t)
         fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                                 rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha,
-                                history=list(history))
+                                history=list(history), dpi=ANIMATION_DPI)
         buf = io.BytesIO()
         plt.tight_layout()
-        fig.savefig(buf, format="png")
+        fig.savefig(buf, format="png", dpi=ANIMATION_DPI)   # fixed size: no bbox_inches="tight"
         plt.close(fig)
         buf.seek(0)
-        frames.append(Image.open(buf).convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT))
+        img = Image.open(buf).convert("RGB")
+        size = size or img.size
+        if img.size != size:                 # safety net: a GIF needs equal-size frames
+            img = img.resize(size)
+        frames.append(img.quantize(colors=128, method=Image.Quantize.MEDIANCUT))
         if t % 3600 == 0:
             history.extend(rings[("mean", t)])
     ms = int(_plot_opts(cfg).get("animation_frame_ms", 150))
