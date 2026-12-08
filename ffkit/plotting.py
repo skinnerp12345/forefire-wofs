@@ -393,13 +393,15 @@ def _time_label(cfg, start_utc, t_s):
 
 
 def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
-    """Three maps per output hour (plus the last step), and optionally an
-    animation of the ensemble-mean-wind run:
+    """Three maps per output hour (plus the last step), and (plot.animation)
+    three GIFs with one frame per output step:
       ensemble_t{H}h_members.png      every member's perimeter, mean-wind run in black
       ensemble_t{H}h_probability.png  fraction of members burning each point
       ensemble_t{H}h_spread.png       mean-wind run only, coloured by local spread
                                       rate (black = not moving -> red = fastest)
-      ensemble_mean_animation.gif     plot.animation: the spread map at EVERY output step
+      ensemble_mean_animation.gif         the spread map at EVERY output step
+      ensemble_members_animation.gif      the members map at every output step
+      ensemble_probability_animation.gif  the probability map at every output step
     Background: plot.background (fuels | basemap | none). plot.reference_perimeter
     (e.g. the final fire perimeter) is outlined on every map."""
     case = cfgmod.case_dir(cfg)
@@ -446,7 +448,6 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     for t in times:
         label = _elapsed(t)
         valid = _time_label(cfg, summary["start_time_utc"], t)
-        n_avail = sum((m["member"], t) in rings for m in members)
 
         if not members:              # mean-wind run only: just the spread map
             if ("mean", t) in rings:
@@ -456,54 +457,14 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
             continue
 
         # ---- members ("spaghetti") map
-        fig, ax = plt.subplots(figsize=(11, 7), dpi=140)
-        _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
-        barbs = _barbs(ax, cfg, case, t)
-        for m, c in zip(members, colors):
-            for j, xy in enumerate(rings.get((m["member"], t), [])):
-                ax.plot(*_closed(xy), "-", color=c, lw=1.0, zorder=4,
-                        label=m["member"] if j == 0 else None)
-        for j, xy in enumerate(rings.get(("mean", t), [])):
-            ax.plot(*_closed(xy), "-", color="k", lw=2.2, zorder=5,
-                    label="ens. mean wind" if j == 0 else None)
-        _draw_reference(ax, reference, cfg)
-        for j, xy in enumerate(initial):
-            ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
-                    label="initial perimeter" if j == 0 else None)
-        _finish_map(ax, bg, domain, xlim, ylim)
-        ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
-        barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
-                     f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
-        ax.set_title(f"{summary['case_name']}: WoFS members, {label} (valid {valid})\n"
-                     f"{n_avail}/{len(members)} members have a valid perimeter{barb_note}",
-                     fontsize=10)
+        rings_t = {m["member"]: rings[(m["member"], t)] for m in members if (m["member"], t) in rings}
+        fig = _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                              members, colors, rings_t, rings.get(("mean", t), []), t, fuel_alpha)
         written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_members.png"))
 
         # ---- probability map
-        by_member = {m["member"]: rings[(m["member"], t)] for m in members if (m["member"], t) in rings}
-        xs, ys, prob = probability_grid(by_member, len(members), xlim, ylim)
-        fig, ax = plt.subplots(figsize=(11, 7.6), dpi=140)
-        _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
-        pcm = ax.pcolormesh(xs, ys, np.ma.masked_less(prob, 0.1),
-                            cmap=ListedColormap(np.array(PROB_COLORS) / 255.0),
-                            norm=BoundaryNorm(PROB_LEVELS, 9), shading="nearest", zorder=2,
-                            alpha=0.85 if bg[0] == "basemap" else 1.0)
-        for j, xy in enumerate(rings.get(("mean", t), [])):
-            ax.plot(*_closed(xy), "-", color="k", lw=1.6, zorder=5,
-                    label="ens. mean wind" if j == 0 else None)
-        _draw_reference(ax, reference, cfg)
-        for j, xy in enumerate(initial):
-            ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
-                    label="initial perimeter" if j == 0 else None)
-        _finish_map(ax, bg, domain, xlim, ylim)
-        ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
-        cb = fig.colorbar(pcm, ax=ax, orientation="horizontal", fraction=0.045, pad=0.1,
-                          ticks=PROB_LEVELS)
-        cb.ax.set_xticklabels([f"{int(round(v * 100))}%" for v in PROB_LEVELS])
-        cb.set_label(f"probability of fire (fraction of {len(members)} members)")
-        ax.set_title(f"{summary['case_name']}: probability of fire, {label} (valid {valid})\n"
-                     f"members without a valid perimeter at this time count as no fire "
-                     f"({len(members) - n_avail} of {len(members)})", fontsize=10)
+        fig = _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference,
+                                  members, rings_t, rings.get(("mean", t), []), t, fuel_alpha)
         written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_probability.png"))
 
         # ---- spread map: the ensemble-mean-wind run, coloured by local spread rate
@@ -515,9 +476,152 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     if _plot_opts(cfg).get("animation") and mean_times:
         written.append(_animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                                      rings, mean_times, mean_rates, fuel_alpha))
+    if _plot_opts(cfg).get("animation") and members:
+        written += _animate_members_probability(cfg, case, summary, domain, bg, xlim, ylim, initial,
+                                                reference, members, colors, rings, all_times,
+                                                fuel_alpha)
     for p in written:
         print(f"wrote {p}")
     return written
+
+
+def _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                    members, colors, rings_t, mean_rings, t, fuel_alpha, dpi=140):
+    """Members ("spaghetti") map at time t. rings_t: {member: [rings km]}."""
+    label, valid = _elapsed(t), _time_label(cfg, summary["start_time_utc"], t)
+    fig, ax = plt.subplots(figsize=(11, 7), dpi=dpi)
+    _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
+    barbs = _barbs(ax, cfg, case, t)
+    for m, c in zip(members, colors):
+        for j, xy in enumerate(rings_t.get(m["member"], [])):
+            ax.plot(*_closed(xy), "-", color=c, lw=1.0, zorder=4,
+                    label=m["member"] if j == 0 else None)
+    for j, xy in enumerate(mean_rings):
+        ax.plot(*_closed(xy), "-", color="k", lw=2.2, zorder=5,
+                label="ens. mean wind" if j == 0 else None)
+    _draw_reference(ax, reference, cfg)
+    for j, xy in enumerate(initial):
+        ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
+                label="initial perimeter" if j == 0 else None)
+    _finish_map(ax, bg, domain, xlim, ylim)
+    ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
+    barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
+                 f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
+    ax.set_title(f"{summary['case_name']}: WoFS members, {label} (valid {valid})\n"
+                 f"{len(rings_t)}/{len(members)} members have a valid perimeter{barb_note}",
+                 fontsize=10)
+    return fig
+
+
+def _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference,
+                        members, rings_t, mean_rings, t, fuel_alpha, dpi=140):
+    """Probability-of-fire map at time t (fraction of members burning each point)."""
+    label, valid = _elapsed(t), _time_label(cfg, summary["start_time_utc"], t)
+    xs, ys, prob = probability_grid(rings_t, len(members), xlim, ylim)
+    fig, ax = plt.subplots(figsize=(11, 7.6), dpi=dpi)
+    _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
+    pcm = ax.pcolormesh(xs, ys, np.ma.masked_less(prob, 0.1),
+                        cmap=ListedColormap(np.array(PROB_COLORS) / 255.0),
+                        norm=BoundaryNorm(PROB_LEVELS, 9), shading="nearest", zorder=2,
+                        alpha=0.85 if bg[0] == "basemap" else 1.0)
+    for j, xy in enumerate(mean_rings):
+        ax.plot(*_closed(xy), "-", color="k", lw=1.6, zorder=5,
+                label="ens. mean wind" if j == 0 else None)
+    _draw_reference(ax, reference, cfg)
+    for j, xy in enumerate(initial):
+        ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
+                label="initial perimeter" if j == 0 else None)
+    _finish_map(ax, bg, domain, xlim, ylim)
+    ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
+    cb = fig.colorbar(pcm, ax=ax, orientation="horizontal", fraction=0.045, pad=0.1,
+                      ticks=PROB_LEVELS)
+    cb.ax.set_xticklabels([f"{int(round(v * 100))}%" for v in PROB_LEVELS])
+    cb.set_label(f"probability of fire (fraction of {len(members)} members)")
+    n_missing = len(members) - len(rings_t)
+    ax.set_title(f"{summary['case_name']}: probability of fire, {label} (valid {valid})\n"
+                 f"members without a valid perimeter at this time count as no fire "
+                 f"({n_missing} of {len(members)})", fontsize=10)
+    return fig
+
+
+def _key_colors(n_members):
+    """Colours a GIF palette must contain EXACTLY (0-255 RGB tuples): the
+    member colours, black/white, the spread ramp, the probability colours
+    and the reference band. Otherwise the palette, chosen mostly from the
+    large background areas, merges thin member lines into greys."""
+    cols = [tuple(int(round(255 * c)) for c in rgb) for rgb in member_colors(max(n_members, 1))]
+    cols += [(0, 0, 0), (255, 255, 255), (85, 85, 85), (140, 140, 140)]
+    cols += [tuple(int(round(255 * c)) for c in SPREAD_CMAP(x)[:3]) for x in np.linspace(0, 1, 16)]
+    cols += [tuple(c) for c in PROB_COLORS]
+    ref = matplotlib.colors.to_rgb(REFERENCE_COLOR)
+    cols += [tuple(int(round(255 * c)) for c in ref),
+             tuple(int(round(255 * (0.4 * c + 0.6 * 0.97))) for c in ref)]   # band over the map
+    return list(dict.fromkeys(cols))
+
+
+class _GifWriter:
+    """Collects animation frames with ONE fixed size and ONE palette: the key
+    colours exactly, the rest chosen from the first frame."""
+
+    def __init__(self, n_members=18):
+        self.frames, self.size, self.palette = [], None, None
+        self.key = _key_colors(n_members)
+
+    def add(self, fig):
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        plt.tight_layout()
+        fig.savefig(buf, format="png", dpi=ANIMATION_DPI)   # fixed size: no bbox_inches="tight"
+        plt.close(fig)
+        buf.seek(0)
+        img = Image.open(buf).convert("RGB")
+        if self.size is None:
+            self.size = img.size
+            n_free = 256 - len(self.key)
+            free = img.quantize(colors=n_free, method=Image.Quantize.MEDIANCUT).getpalette()[:3 * n_free]
+            free += [0, 0, 0] * (n_free - len(free) // 3)
+            self.palette = Image.new("P", (1, 1))
+            self.palette.putpalette(free + [v for c in self.key for v in c])
+        elif img.size != self.size:                        # safety net: equal-size frames
+            img = img.resize(self.size)
+        self.frames.append(img.quantize(palette=self.palette, dither=Image.Dither.NONE))
+
+    def write(self, out, cfg):
+        ms = int(_plot_opts(cfg).get("animation_frame_ms", 150))
+        durations = [ms] * (len(self.frames) - 1) + [max(ms, 2000)]   # hold the last frame
+        self.frames[0].save(out, save_all=True, append_images=self.frames[1:], duration=durations,
+                            loop=0, optimize=False)
+        return out
+
+
+def _animate_members_probability(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                                 members, colors, rings, all_times, fuel_alpha):
+    """Members and probability GIFs, one frame per output step. Each step's
+    member perimeters are read, drawn and dropped (not all kept in memory)."""
+    steps = {m["member"]: {s["t_s"] for s in m["steps"]} for m in members}
+    mem_gif, prob_gif = _GifWriter(len(members)), _GifWriter(len(members))
+    for t in all_times:
+        rings_t = {}
+        for m in members:
+            name = m["member"]
+            if (name, t) in rings:
+                rings_t[name] = rings[(name, t)]
+                continue
+            path = case / "members" / name / "output" / f"perimeter_t{t:05d}.geojson"
+            polys = read_polygons(path, domain) if (path.exists() and t in steps[name]) else None
+            if polys:
+                rings_t[name] = [p[0] / 1000 for p in polys]
+        mean_rings = rings.get(("mean", t), [])
+        fig = _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                              members, colors, rings_t, mean_rings, t, fuel_alpha, dpi=ANIMATION_DPI)
+        mem_gif.add(fig)
+        fig = _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference,
+                                  members, rings_t, mean_rings, t, fuel_alpha, dpi=ANIMATION_DPI)
+        prob_gif.add(fig)
+    out = case / "output"
+    return [mem_gif.write(out / "ensemble_members_animation.gif", cfg),
+            prob_gif.write(out / "ensemble_probability_animation.gif", cfg)]
 
 
 def _save(fig, out):
@@ -566,34 +670,16 @@ def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference
 def _animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                   rings, mean_times, mean_rates, fuel_alpha):
     """GIF of the spread map at every output step of the mean-wind run."""
-    import io
-    from PIL import Image
-    frames, history = [], []
-    size = None
+    gif, history = _GifWriter(), []
     for t in mean_times:
-        label = _elapsed(t)
-        valid = _time_label(cfg, summary["start_time_utc"], t)
         fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                                rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha,
+                                rings[("mean", t)], mean_rates(t), t, _elapsed(t),
+                                _time_label(cfg, summary["start_time_utc"], t), fuel_alpha,
                                 history=list(history), dpi=ANIMATION_DPI)
-        buf = io.BytesIO()
-        plt.tight_layout()
-        fig.savefig(buf, format="png", dpi=ANIMATION_DPI)   # fixed size: no bbox_inches="tight"
-        plt.close(fig)
-        buf.seek(0)
-        img = Image.open(buf).convert("RGB")
-        size = size or img.size
-        if img.size != size:                 # safety net: a GIF needs equal-size frames
-            img = img.resize(size)
-        frames.append(img.quantize(colors=128, method=Image.Quantize.MEDIANCUT))
+        gif.add(fig)
         if t % 3600 == 0:
             history.extend(rings[("mean", t)])
-    ms = int(_plot_opts(cfg).get("animation_frame_ms", 150))
-    durations = [ms] * (len(frames) - 1) + [max(ms, 2000)]          # hold the last frame
-    out = case / "output" / "ensemble_mean_animation.gif"
-    frames[0].save(out, save_all=True, append_images=frames[1:], duration=durations, loop=0,
-                   optimize=True)
-    return out
+    return gif.write(case / "output" / "ensemble_mean_animation.gif", cfg)
 
 
 def _requested_times(cfg):

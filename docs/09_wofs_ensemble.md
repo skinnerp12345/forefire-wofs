@@ -150,7 +150,8 @@ Under `cases/<case_name>/`:
 | `members/<name>/wind_frames.npz` | the exact wind fields the run used: `t_s` (switch times), `U`, `V` (frames × ny × nx, m/s, row 0 = south), `extent`, `files` |
 | `output/ensemble_t{H}h_members.png` | every member's perimeter (colours), the ensemble-mean-wind run (black), the initial perimeter (dashed) and ensemble-mean wind barbs (one about every `plot.barb_spacing_km`, default 10 km; `plot.wind_barbs: false` or `ffkit-plot --no-barbs` for none), over the fuels |
 | `output/ensemble_t{H}h_spread.png` | the ensemble-mean-wind run only, its perimeter coloured by **local spread rate**: for every point, the distance to the previous output's perimeter divided by the time between them (black = not moving → red = fastest; `plot.spread_scale`, `plot.spread_max_kmh`) |
-| `output/ensemble_mean_animation.gif` | with `plot.animation: true`: the spread map at every output step, earlier hourly perimeters in grey |
+| `output/ensemble_mean_animation.gif` | with `plot.animation: true` (the default): the spread map at every output step, earlier hourly perimeters in grey |
+| `output/ensemble_members_animation.gif`, `output/ensemble_probability_animation.gif` | the members and probability maps at every output step (not made for mean-wind-only runs). GIFs hold 256 colours: the member, spread, probability and reference colours are reserved exactly, the rest come from the first frame |
 | `output/ensemble_t{H}h_probability.png` | probability of fire: the fraction of the 18 members whose perimeter contains each 100 m point; < 10 % unshaded |
 
 Members whose run failed or timed out before a given time count as **no

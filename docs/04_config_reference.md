@@ -166,7 +166,7 @@ Map appearance only; it never changes the fire.
 | `reference_perimeter` | `null` | A polygon file (lon/lat) outlined on every WoFS map as a wide pale band, e.g. the fire's final perimeter; `reference_label` names it in the legend. |
 | `spread_scale` | `fixed` | Colours of the spread maps and animation (black = not moving → red = fastest). `fixed`: the same km/h scale for every map; `percentile`: rank within each perimeter (red = its fastest points). |
 | `spread_max_kmh` | 3 | `fixed` scale: full red at this local spread rate or faster. |
-| `animation` | `true` | Also write `ensemble_mean_animation.gif`: the spread map at every output step. Use a short `run.output_interval_min` (e.g. 5) for a smooth animation. |
+| `animation` | `true` | Also write three GIFs with one frame per output step: `ensemble_mean_animation.gif` (spread map), `ensemble_members_animation.gif` and `ensemble_probability_animation.gif`. Use a short `run.output_interval_min` (e.g. 5) for smooth animations. |
 | `animation_frame_ms` | 150 | Time per GIF frame (the last frame is held 2 s). |
 | `local_time` | `null` | e.g. `{name: CST, utc_offset_hr: -6}`: adds local clock time to map titles. |
 | `barb_spacing_km` | 10 | WoFS maps: distance between barbs (1–100 km), drawn light and behind the perimeters. The wind grid is ~1 km, so every point would be thousands of barbs on a large area. `ffkit-plot CONFIG --barb-spacing-km 5` overrides it. Constant-wind maps always use a 9 × 9 grid of barbs. |

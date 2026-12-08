@@ -72,3 +72,15 @@ def test_animation_frames_have_one_size(tmp_path, monkeypatch):
 def test_elapsed_label():
     from ffkit.plotting import _elapsed
     assert (_elapsed(3600), _elapsed(18300), _elapsed(300)) == ("t+1 h", "t+5:05", "t+0:05")
+
+
+def test_gif_palette_keeps_member_colours_exactly():
+    import matplotlib.pyplot as plt
+    from ffkit.plotting import _GifWriter, _key_colors
+    w = _GifWriter(18)
+    fig, ax = plt.subplots()
+    ax.imshow(np.random.default_rng(0).random((50, 50, 3)))     # busy "background"
+    w.add(fig)
+    pal = w.palette.getpalette()[:768]
+    colours = {tuple(pal[i:i + 3]) for i in range(0, 768, 3)}
+    assert set(_key_colors(18)) <= colours
