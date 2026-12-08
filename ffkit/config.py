@@ -50,7 +50,7 @@ DEFAULTS = {
         "reference_label": "reference perimeter",
         "spread_scale": "fixed",          # fixed | percentile (spread-rate colours)
         "spread_max_kmh": 3.0,            # fixed scale: red at this rate or faster
-        "animation": False,               # GIF of the mean-wind run at every output step
+        "animation": True,                # GIF of the mean-wind run at every output step (WoFS)
         "animation_frame_ms": 150,
         "local_time": None,               # e.g. {name: CST, utc_offset_hr: -6} (labels only)
     },
