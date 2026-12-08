@@ -92,6 +92,10 @@ fire node.
 
 ### Members
 
+`wind.members: []` with `include_mean: true` runs only the ensemble-mean
+wind (one run): quick for comparing settings. Only the spread maps are made
+then (no members or probability maps).
+
 Members are numbered `m01`..`m18` in WoFS order (`ne` index 0..17). `mean`
 is the vector mean of u and v over all members at each grid point and
 time. It is **not** the mean of the members' fire runs. Each run is its own

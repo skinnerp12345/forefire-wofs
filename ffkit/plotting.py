@@ -81,10 +81,11 @@ def plot_case(cfg, zoom=False, fuel_alpha=0.5, barbs_per_side=9):
 
     with rasterio.open(domain["tif"]) as src:
         fbfm = np.flipud(src.read(FBFM40_BAND))   # row 0 = south, like ForeFire
+    slowed = {}
     if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
-        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
-                                               domain["res_m"][0])
-    styles = fuels.read_fuel_styles()
+        fbfm, _, slowed = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
+                                                       domain["res_m"][0])
+    styles = fuels.styles_with_slowed(fuels.read_fuel_styles(), slowed)
     codes = sorted(int(c) for c in np.unique(fbfm))
     cmap, norm = make_fuel_cmap(codes, styles)
 
@@ -262,11 +263,12 @@ def _load_background(cfg, domain):
         return "none", None
     with rasterio.open(domain["tif"]) as src:
         fbfm = np.flipud(src.read(FBFM40_BAND))
+    slowed = {}
     if cfg["fuel"].get("nonburnable_fill"):        # show the fuels ForeFire actually used
-        fbfm, _ = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
-                                               domain["res_m"][0])
+        fbfm, _, slowed = fuels.apply_nonburnable_fill(fbfm, cfg["fuel"]["nonburnable_fill"],
+                                                       domain["res_m"][0])
     codes = sorted(int(c) for c in np.unique(fbfm))
-    cmap, norm = make_fuel_cmap(codes, fuels.read_fuel_styles())
+    cmap, norm = make_fuel_cmap(codes, fuels.styles_with_slowed(fuels.read_fuel_styles(), slowed))
     return "fuels", (fbfm, cmap, norm)
 
 
@@ -445,6 +447,13 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
         label = _elapsed(t)
         valid = _time_label(cfg, summary["start_time_utc"], t)
         n_avail = sum((m["member"], t) in rings for m in members)
+
+        if not members:              # mean-wind run only: just the spread map
+            if ("mean", t) in rings:
+                fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
+                                        rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha)
+                written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_spread.png"))
+            continue
 
         # ---- members ("spaghetti") map
         fig, ax = plt.subplots(figsize=(11, 7), dpi=140)

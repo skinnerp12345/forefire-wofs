@@ -39,7 +39,7 @@ DEFAULTS = {
         "timeout_s": 120,
         "max_workers": 4,
     },
-    "fuel": {"dead_fuel_moisture": 0.03, "nonburnable_fill": None},
+    "fuel": {"dead_fuel_moisture": 0.03, "nonburnable_fill": None, "spread_factors": None},
     "forefire": DEFAULT_FOREFIRE,
     # Map appearance only (no effect on the fire).
     "plot": {
@@ -131,8 +131,11 @@ def _validate_wofs(wind):
     for key, val in WOFS_DEFAULTS.items():
         wind.setdefault(key, val)
     m = wind["members"]
-    if not (m == "all" or (isinstance(m, list) and m and all(isinstance(x, int) for x in m))):
+    if not (m == "all" or (isinstance(m, list) and all(isinstance(x, int) for x in m))):
         raise ConfigError("wind.members must be 'all' or a list of member numbers, e.g. [1, 5, 9]")
+    if m == [] and not wind["include_mean"]:
+        raise ConfigError("wind.members is empty and include_mean is false: nothing to run "
+                          "(members: [] with include_mean: true runs only the ensemble-mean wind)")
     if not 100 <= wind["grid_dx_m"] <= 3000:
         raise ConfigError("wind.grid_dx_m must be between 100 and 3000 m")
     if wind["pad_m"] < 0.5 * wind["grid_dx_m"]:
@@ -192,6 +195,7 @@ def validate(cfg):
             "fuels in fuels.csv (0.15): those fuels will not burn.")
 
     validate_fill_rules(cfg["fuel"].get("nonburnable_fill"))
+    validate_spread_factors(cfg["fuel"].get("spread_factors"))
 
     plot = cfg["plot"]
     if not isinstance(plot["wind_barbs"], bool):
@@ -230,7 +234,7 @@ def validate_fill_rules(rules):
         where = f"fuel.nonburnable_fill[{i}]"
         if not isinstance(rule, dict) or "codes" not in rule or "fill" not in rule:
             raise ConfigError(f"{where} needs 'codes' and 'fill'")
-        unknown = set(rule) - {"codes", "fill", "max_width_m"}
+        unknown = set(rule) - {"codes", "fill", "max_width_m", "spread_factor"}
         if unknown:
             raise ConfigError(f"{where}: unknown key(s) {sorted(unknown)}")
         codes = rule["codes"]
@@ -243,3 +247,21 @@ def validate_fill_rules(rules):
         width = rule.get("max_width_m")
         if width is not None and not (isinstance(width, (int, float)) and width > 0):
             raise ConfigError(f"{where}.max_width_m must be a positive number of meters or null")
+        sf = rule.get("spread_factor")
+        if sf is not None and not (isinstance(sf, (int, float)) and 0 < sf <= 1):
+            raise ConfigError(f"{where}.spread_factor must be > 0 and <= 1 (1 = normal speed)")
+
+
+def validate_spread_factors(factors):
+    """Check fuel.spread_factors: {burnable FBFM40 code: factor}."""
+    if factors is None:
+        return
+    if not isinstance(factors, dict) or not factors:
+        raise ConfigError("fuel.spread_factors must be a mapping {fuel code: factor}, e.g. {101: 0.5}")
+    burnable = fuels.burnable_codes()
+    for code, f in factors.items():
+        if not isinstance(code, int) or code not in burnable:
+            raise ConfigError(f"fuel.spread_factors: {code!r} is not a burnable fuel code in "
+                              "fbfm40_forefire.csv")
+        if not (isinstance(f, (int, float)) and 0 < f <= 5):
+            raise ConfigError(f"fuel.spread_factors[{code}] must be > 0 and <= 5, got {f!r}")

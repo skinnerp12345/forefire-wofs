@@ -15,6 +15,15 @@ Every code present in a LANDFIRE raster MUST have a row in both files.
 `apply_nonburnable_fill` optionally replaces non-burnable cells (roads,
 farmland, ...) in the fuel GRID of one case, driven by the config key
 `fuel.nonburnable_fill`. The LANDFIRE file and the tables are never changed.
+
+Slowing fuels down (config `fuel.spread_factors` and the `spread_factor` of a
+fill rule): ForeFire's Rothermel spread rate is proportional to a fuel's heat
+content `DeltaH` (propagation/Rothermel.cpp: R ~ I_R ~ DeltaH), so a copy of a
+fuel row with DeltaH x f spreads at f x the speed. Exception: with
+windReductionFactor < 1 the wind effect is capped at 96.81 I_R^(1/3), so
+light grasses in strong wind slow a little MORE than f. A fill rule's
+replaced cells get "slowed copy" codes from SLOW_CODE_START up (ForeFire
+accepts fuel codes < 1024), each a copy of its base fuel with DeltaH x f.
 """
 import csv
 
@@ -58,12 +67,32 @@ def check_codes(codes_present):
             + "\nAdd a row for each (see docs/08_extending.md, 'Adding a fuel code') and rebuild.")
 
 
-def write_case_fuel_table(out_path, dead_fuel_moisture=None):
+SLOW_CODE_START = 600
+MAX_FUEL_CODE = 1023          # ForeFire's FuelDataLayer: MAXNUMFUELS = 1024
+
+
+def write_case_fuel_table(out_path, dead_fuel_moisture=None, spread_factors=None, slowed=None):
     """Copy the master fuel table into a case folder, optionally overriding
     the dead fuel moisture `Md` for every BURNABLE fuel (fuel depth e > 0).
     Non-burnable rows (e = 0) are left untouched: ForeFire never spreads
-    fire through them regardless of moisture."""
+    fire through them regardless of moisture.
+
+    spread_factors: {code: f} scales that fuel's DeltaH (its spread rate) by f
+                    everywhere it occurs (config fuel.spread_factors).
+    slowed:         {new_code: (base_code, f)} from apply_nonburnable_fill:
+                    adds a copy of base_code's row (after spread_factors)
+                    with DeltaH x f under new_code."""
     header, rows = read_fuel_table()
+    for r in rows:
+        f = (spread_factors or {}).get(int(r["Index"]))
+        if f is not None:
+            r["DeltaH"] = repr(float(r["DeltaH"]) * f)
+    by_code = {int(r["Index"]): r for r in rows}
+    for new_code, (base, f) in sorted((slowed or {}).items()):
+        r = dict(by_code[base])
+        r["Index"] = str(new_code)
+        r["DeltaH"] = repr(float(r["DeltaH"]) * f)
+        rows.append(r)
     if dead_fuel_moisture is not None:
         for r in rows:
             if float(r["e"]) > 0:
@@ -140,13 +169,19 @@ def apply_nonburnable_fill(fbfm, rules, cell_m):
     """Apply the `fuel.nonburnable_fill` rules (in order) to a fuel grid.
 
     Each rule: {codes: [..], fill: "neighbors" | <burnable code>,
-                max_width_m: <m> | None}
+                max_width_m: <m> | None, spread_factor: <f> | None}
     With max_width_m, only parts of features narrower than that are replaced
-    (rounded to a whole, odd number of cells). Returns (new grid, report),
-    where report has one dict per rule with the number of cells changed."""
+    (rounded to a whole, odd number of cells). With spread_factor < 1 the
+    replaced cells burn at that fraction of their new fuel's speed: they get
+    slowed-copy codes. Slowing happens after ALL rules are filled, so a
+    "neighbors" fill sees ordinary fuel codes.
+
+    Returns (new grid, report, slowed): report has one dict per rule with
+    the cells changed; slowed is {new_code: (base_code, factor)} for
+    write_case_fuel_table."""
     grid = np.array(fbfm, copy=True)
     burnable = burnable_codes()
-    report = []
+    report, replaced = [], []
     for rule in rules or []:
         mask = np.isin(grid, rule["codes"])
         width = rule.get("max_width_m")
@@ -155,8 +190,51 @@ def apply_nonburnable_fill(fbfm, rules, cell_m):
         n = int(mask.sum())
         unfilled = 0
         if rule["fill"] == "neighbors":
-            unfilled = _fill_from_neighbors(grid, mask.copy(), burnable)
+            todo = mask.copy()
+            unfilled = _fill_from_neighbors(grid, todo, burnable)
+            replaced.append(mask & ~todo)
         else:
             grid[mask] = int(rule["fill"])
+            replaced.append(mask)
         report.append({**rule, "cells_replaced": n - unfilled, "cells_unfilled": unfilled})
-    return grid, report
+
+    # slowed copies: one new code per (base fuel, factor), in a fixed order so
+    # plotting reproduces exactly the codes the build used
+    pairs = set()
+    for rule, cells in zip(rules or [], replaced):
+        f = rule.get("spread_factor")
+        if f is not None and f != 1:
+            pairs |= {(int(b), float(f)) for b in np.unique(grid[cells])}
+    slowed = {}
+    for k, (base, f) in enumerate(sorted(pairs, key=lambda p: (-p[1], p[0]))):
+        code = SLOW_CODE_START + k
+        if code > MAX_FUEL_CODE:
+            raise ValueError(f"too many slowed fuel copies ({len(pairs)}): ForeFire accepts fuel "
+                             f"codes up to {MAX_FUEL_CODE}")
+        slowed[code] = (base, f)
+    code_of = {v: c for c, v in slowed.items()}
+    for rule, cells, rep in zip(rules or [], replaced, report):
+        f = rule.get("spread_factor")
+        if f is None or f == 1:
+            continue
+        sub = grid[cells]
+        for b in np.unique(sub):
+            sub[sub == b] = code_of[(int(b), float(f))]
+        grid[cells] = sub
+        rep["slowed_codes"] = sorted(c for c, (b, ff) in slowed.items() if ff == float(f))
+    return grid, report, slowed
+
+
+def base_codes(codes, slowed):
+    """Map slowed-copy codes back to the fuel they copy."""
+    return sorted({slowed[c][0] if c in slowed else c for c in codes})
+
+
+def styles_with_slowed(styles, slowed):
+    """Fuel styles plus an entry for every slowed copy (base colour, name
+    marked with the factor)."""
+    out = dict(styles)
+    for code, (base, f) in slowed.items():
+        name, color = styles[base]
+        out[code] = (f"{name} (spread x{f:g})", color)
+    return out

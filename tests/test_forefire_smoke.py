@@ -119,3 +119,32 @@ def test_perimeter_start_grows_outward(tmp_path):
     r = np.hypot(xy[:, 0] - 3000, xy[:, 1] - 3000)
     assert polygon_area_m2(xy) > np.pi * 500 ** 2 * 1.05
     assert r.max() / r.min() < 1.15
+
+
+def test_spread_factor_slows_the_fire(tmp_path, monkeypatch):
+    """A flat area of farmland turned into GR2 grass at full speed vs at 0.25x:
+    the head must run about 4x less far (Rothermel spread ~ DeltaH)."""
+    import yaml
+
+    from ffkit import config, landfire
+    from ffkit.case_builder import build_case
+    from ffkit.runner import run_case
+
+    monkeypatch.setattr(landfire, "ROOT", tmp_path)
+    tif = landfire.synthetic(35.0, -101.0, 6, "farm", fuel_code=93)
+    heads = {}
+    for f in (1.0, 0.25):
+        name = f"farm_{f:g}".replace(".", "p")
+        p = tmp_path / f"{name}.yaml"
+        p.write_text(yaml.safe_dump({
+            "case_name": name, "landfire_tif": str(tif),
+            "ignition": {"x_m": 1500, "y_m": 3000}, "wind": {"speed_ms": 6, "direction_deg": 270},
+            "run": {"duration_hr": 0.5, "output_interval_min": 30},
+            "fuel": {"nonburnable_fill": [{"codes": [93], "fill": 102, "spread_factor": f}]}}))
+        monkeypatch.setattr(config, "case_dir", lambda cfg: tmp_path / cfg["case_name"])
+        cfg = config.load_config(p)
+        build_case(cfg)
+        s = run_case(cfg)
+        assert s["status"] == "CLEAN"
+        heads[f] = s["steps"][-1]["head_run_km"]
+    assert 0.15 < heads[0.25] / heads[1.0] < 0.4

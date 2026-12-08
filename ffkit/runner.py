@@ -294,6 +294,7 @@ def run_case(cfg):
         "ignition": d,
         "dead_fuel_moisture": cfg["fuel"].get("dead_fuel_moisture"),
         "nonburnable_fill": cfg["fuel"].get("nonburnable_fill"),
+        "spread_factors": cfg["fuel"].get("spread_factors"),
         "forefire": cfg["forefire"],
         "steps": steps,
     }
@@ -398,6 +399,7 @@ def run_ensemble(cfg):
         "wofs": {"dir": _display_path(cfg["wind"]["wofs_dir"]), "schedule": schedule_info, "grid": grid.extent()},
         "dead_fuel_moisture": cfg["fuel"].get("dead_fuel_moisture"),
         "nonburnable_fill": cfg["fuel"].get("nonburnable_fill"),
+        "spread_factors": cfg["fuel"].get("spread_factors"),
         "forefire": cfg["forefire"], "members": members,
     }
     (case / "ensemble_summary.json").write_text(json.dumps(summary, indent=2))

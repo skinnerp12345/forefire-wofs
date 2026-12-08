@@ -82,6 +82,7 @@ the wind varies in space and time ([09_wofs_ensemble.md](09_wofs_ensemble.md)).
 |---|---|---|---|
 | `dead_fuel_moisture` | 0.03 | 0.01–0.40 | Dead fine-fuel moisture as a **fraction** of dry weight (0.03 = 3 %). Overrides the `Md` column for every burnable fuel. A warning is printed at ≥ 0.15, the moisture of extinction of most grass models; above it they stop burning. Set it to `null` to keep the table's own values. |
 | `nonburnable_fill` | `null` (off) | list of rules | Replace non-burnable cells in **this case's** fuel grid. See below. |
+| `spread_factors` | `null` (off) | mapping | Make a fuel type spread slower or faster everywhere, e.g. `{101: 0.5}` (GR1 at half speed). See below. |
 
 Rough guide to dead fuel moisture: 2–4 % is critically dry (red-flag
 afternoon), 6–8 % is moderate, and ≥ 12 % means fire barely spreads in grass.
@@ -111,6 +112,43 @@ fuel:
 | `codes` | list of FBFM40 codes to replace |
 | `fill` | `neighbors`: each cell takes the most common burnable fuel among its 8 neighbours, working inward. Or a burnable code from `fbfm40_forefire.csv`, e.g. `102`. |
 | `max_width_m` | optional. Only replace the parts of features narrower than this (a morphological opening with a square of this width, rounded to an odd number of cells). Roads go; towns and lakes stay. Leave out to replace every cell. |
+
+| `spread_factor` | optional, 0 < f ≤ 1. The replaced cells burn at f × the speed of their new fuel, instead of normally. Use it to let fire cross roads, towns or creeks **slowly** rather than freely: ForeFire has no embers or spotting, so a non-burnable cell is otherwise a wall. |
+
+### Slower fuels: `spread_factor` and `fuel.spread_factors`
+
+ForeFire's Rothermel spread rate is proportional to a fuel's heat content
+(`DeltaH`), so a copy of a fuel row with `DeltaH` × f spreads at f × the
+speed. `fuel.spread_factors: {code: f}` scales a fuel type everywhere it
+occurs. A rule's `spread_factor` gives the cells THAT rule replaced
+"slowed copy" codes (600, 601, ...: a copy of the base fuel with `DeltaH`
+× f), so the same fuel elsewhere is unaffected. Both only change the case's
+own `fuels.csv`.
+
+```yaml
+fuel:
+  nonburnable_fill:
+    - codes: [93]              # farmland -> GR2 grass at half speed
+      fill: 102
+      spread_factor: 0.5
+    - codes: [91]              # roads AND towns -> surrounding fuel at 0.1x
+      fill: neighbors
+      spread_factor: 0.1
+    - codes: [98]              # creeks / narrow rivers at 0.1x; lakes stay walls
+      max_width_m: 90
+      fill: neighbors
+      spread_factor: 0.1
+```
+
+Things to know:
+- Light grasses in strong wind slow a little more than f: with
+  `windReductionFactor` < 1, Rothermel caps the wind effect at
+  96.81 I_R^(1/3), and I_R falls with `DeltaH`.
+- A strongly slowed strip can stop slow flanks for good: a front point
+  slower than `minSpeed` freezes ([05](05_forefire_parameters.md)), while a
+  fast head crosses a thin strip in minutes. Roads need a very small factor
+  (~0.01–0.05) to hold a head fire.
+- The factors are tuning values, not measurements: report them.
 
 `ffkit-build` prints how many cells each rule changed. Cells with no burnable
 neighbour at all (e.g. a causeway between two lakes) are left unchanged. The

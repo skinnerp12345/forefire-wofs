@@ -76,13 +76,13 @@ def build_case(cfg):
     domain = geo.read_domain(tif)
 
     # Optional: replace roads/farmland/etc. in THIS case's fuel grid only.
-    fill_report = []
+    fill_report, slowed = [], {}
     if cfg["fuel"].get("nonburnable_fill"):
-        fbfm40, fill_report = fuels.apply_nonburnable_fill(
+        fbfm40, fill_report, slowed = fuels.apply_nonburnable_fill(
             fbfm40, cfg["fuel"]["nonburnable_fill"], domain["res_m"][0])
 
     codes = sorted(int(c) for c in np.unique(fbfm40))
-    fuels.check_codes(codes)
+    fuels.check_codes(fuels.base_codes(codes, slowed))
 
     W, S, E, N = domain["bbox_wsen"]
     start = parse_utc(run_start_time_utc(cfg))
@@ -104,10 +104,12 @@ def build_case(cfg):
         "year": np.int32(start.year), "month": np.int32(start.month), "day": np.int32(start.day),
     }
     FiretoNC(str(out / "data.nc"), domain_props, param_props, fbfm40, elevation=elev)
-    fuels.write_case_fuel_table(out / "fuels.csv", cfg["fuel"].get("dead_fuel_moisture"))
+    fuels.write_case_fuel_table(out / "fuels.csv", cfg["fuel"].get("dead_fuel_moisture"),
+                                spread_factors=cfg["fuel"].get("spread_factors"), slowed=slowed)
 
     domain["fuel_codes"] = codes
     domain["nonburnable_fill"] = fill_report
+    domain["slowed_fuels"] = {str(c): list(v) for c, v in slowed.items()}
     geo.save_domain(domain, out / "domain.json")
 
     print(f"built case {out}")
@@ -117,6 +119,9 @@ def build_case(cfg):
     print(f"  fuel codes present: {codes}")
     for r in fill_report:
         width = f" narrower than {r['max_width_m']} m" if r.get("max_width_m") else ""
-        print(f"  nonburnable_fill: codes {r['codes']}{width} -> {r['fill']}: "
+        slow = (f", spread x{r['spread_factor']:g}" if r.get("spread_factor") not in (None, 1) else "")
+        print(f"  nonburnable_fill: codes {r['codes']}{width} -> {r['fill']}{slow}: "
               f"{r['cells_replaced']} cells replaced, {r['cells_unfilled']} left unchanged")
+    for code, f in (cfg["fuel"].get("spread_factors") or {}).items():
+        print(f"  spread_factors: fuel {code} spreads at x{f:g} everywhere")
     return out

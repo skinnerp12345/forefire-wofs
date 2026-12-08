@@ -110,6 +110,8 @@ def test_missing_perimeter_file(tmp_path):
     [{"codes": 91, "fill": "neighbors"}],                          # codes not a list
     [{"codes": [91], "fill": "neighbors", "max_width_m": -5}],     # bad width
     [{"codes": [91], "fill": "neighbors", "width": 90}],           # typo'd key
+    [{"codes": [91], "fill": "neighbors", "spread_factor": 0}],    # factor must be > 0
+    [{"codes": [91], "fill": "neighbors", "spread_factor": 2}],    # and <= 1
 ])
 def test_bad_nonburnable_fill_rejected(tmp_path, rules):
     cfg = yaml.safe_load(EXAMPLE.read_text())
@@ -132,3 +134,20 @@ def test_plot_options(tmp_path):
                 {"reference_perimeter": "nope.geojson"}, {"local_time": {"name": "CST"}}):
         with pytest.raises(ConfigError, match="plot"):
             load_config(write(tmp_path, plot=bad))
+
+
+@pytest.mark.parametrize("factors", [{98: 0.5}, {101: 0}, {101: "half"}, [101]])
+def test_bad_spread_factors_rejected(tmp_path, factors):
+    cfg = yaml.safe_load(EXAMPLE.read_text())
+    cfg["fuel"]["spread_factors"] = factors
+    p = tmp_path / "c.yaml"
+    p.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ConfigError, match="spread_factors"):
+        load_config(p)
+
+
+def test_wofs_mean_only(tmp_path):
+    cfg = load_config(_wofs_cfg(tmp_path, members=[], include_mean=True))
+    assert cfg["wind"]["members"] == []
+    with pytest.raises(ConfigError, match="nothing to run"):
+        load_config(_wofs_cfg(tmp_path, members=[], include_mean=False))
