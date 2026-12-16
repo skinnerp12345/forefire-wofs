@@ -4,7 +4,7 @@ One forecast per fire, with the same fuel treatment and map style.
 
 | | Smokehouse Creek (TX Panhandle) | Ross fire (TX) |
 |---|---|---|
-| config | `smokehouse_creek.yaml` | `ross_a0p6.yaml`, `ross_a0p7.yaml`, `ross_a0p8.yaml` (candidates; best one chosen by score) |
+| config | `smokehouse_creek.yaml` | **`ross_a0p7.yaml`** (chosen); `ross_a0p6.yaml`, `ross_a0p8.yaml` kept as sensitivity runs |
 | period | 21Z 27 Feb → 03Z 28 Feb 2024 (6 h) | 03Z → 11Z 25 Aug 2026 (10 pm → 6 am CDT, 8 h) |
 | start | estimated 21Z perimeter | 10 pm CDT perimeter (Watch Duty, ~6,700 ac) |
 | wind | WoFS initialized 2100 UTC: 18 members + ensemble-mean wind (`wind.source: wofs`) | no WoFS: hourly prescribed wind, same everywhere: surface + α × (0.5 km jet − surface) from the DFW HRRR hodographs 06–08Z (`wind.source: schedule`) |
@@ -23,6 +23,21 @@ rate scales with it):
 
 These stack with the spread factor: in the Ross runs, a road through grass
 spreads at 0.2 × 0.1 = 0.02 × the plain Rothermel rate.
+
+## Choosing the Ross run
+
+Scores at 6 am CDT against the adjusted 6 am perimeter (~54,500 ac) and the
+reported ~50,000 acres (`python -m ffkit.score`, 2026-12-16):
+
+| α | acres at 6 am | vs 50,000 | % of 6 am area burned | % of run inside 6 am perimeter | Jaccard | head run |
+|---|---|---|---|---|---|---|
+| 0.6 | 50,615 | +1% | 79% | 85% | 0.69 | 15.1 km |
+| **0.7** | **58,130** | +16% | 86% | 81% | **0.71** | 17.0 km |
+| 0.8 | 66,101 | +32% | 92% | 76% | 0.71 | 19.2 km |
+
+α = 0.7 is the best run: it ties α = 0.8 for the best shape (Jaccard 0.71),
+is ~7% larger than the 6 am perimeter itself, and puts less area outside
+it. α = 0.6 matches the reported size but falls short of the north end.
 
 ## How to run
 
