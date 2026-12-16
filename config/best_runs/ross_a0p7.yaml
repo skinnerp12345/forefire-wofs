@@ -75,7 +75,7 @@ plot:
   background: basemap
   basemap_dir: data/basemap/ross             # made with: python -m ffkit.basemap --landfire data/landfire_ross66p/landfire_aoi.tif --tag ross
   reference_perimeter: data/perimeters/ross_20260825_11z_6am_fox4_adjusted.geojson
-  reference_label: "6 am CDT perimeter (FOX 4, adjusted; ~54,500 ac)"
+  reference_label: "6 am CDT perimeter"
   wind_barbs: true
   barb_spacing_km: 8
   spread_scale: fixed
