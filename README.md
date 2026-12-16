@@ -110,9 +110,10 @@ New to git? See [CONTRIBUTING.md](CONTRIBUTING.md).
 ```
 config/example_run.yaml   the one file you edit (copy it first)
 config/example_wofs_ensemble.yaml  WoFS ensemble + initial perimeter example
+config/best_runs/         the Smokehouse Creek and Ross fire runs (config/best_runs/README.md)
 ffkit/                    the Python package; every module has a docstring explaining it
   config.py               loads + checks the YAML config
-  wind.py                 speed/direction ↔ u/v
+  wind.py                 speed/direction ↔ u/v, prescribed wind schedules
   geo.py                  coordinate frames, ignition placement, domain-edge warning
   landfire.py             LFPS download (ffkit-fetch)
   case_builder.py         GeoTIFF → data.nc + fuels.csv (ffkit-build)
@@ -123,6 +124,7 @@ ffkit/                    the Python package; every module has a docstring expla
   basemap.py              Census background map layers (python -m ffkit.basemap)
   perimeter.py            initial fire perimeter -> ForeFire fire fronts
   plotting.py             fire maps, ensemble member + probability maps (ffkit-plot)
+  overlap.py / score.py   agreement with an observed perimeter (python -m ffkit.score)
   check.py                install self-test (ffkit-check)
   cli.py                  command-line entry points
 data/example_landfire/    bundled LANDFIRE example (25 × 25 km, New Mexico)

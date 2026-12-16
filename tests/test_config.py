@@ -151,3 +151,41 @@ def test_wofs_mean_only(tmp_path):
     assert cfg["wind"]["members"] == []
     with pytest.raises(ConfigError, match="nothing to run"):
         load_config(_wofs_cfg(tmp_path, members=[], include_mean=False))
+
+
+def _sched_cfg(tmp_path, **wind):
+    return write(tmp_path, wind={"source": "schedule", **wind})
+
+
+LOW = [{"t_hr": 3, "speed_ms": 6.9, "direction_deg": 185}, {"t_hr": 5, "speed_ms": 6.3, "direction_deg": 207}]
+HIGH = [{"t_hr": 3, "speed_ms": 17.9, "direction_deg": 194}, {"t_hr": 5, "speed_ms": 19.0, "direction_deg": 208}]
+
+
+def test_schedule_source(tmp_path):
+    cfg = load_config(_sched_cfg(tmp_path, schedule=LOW))
+    assert cfg["wind"]["schedule"] == LOW and cfg["wind"]["grid_dx_m"] == 1000
+
+
+def test_schedule_blend_fills_schedule(tmp_path):
+    with pytest.warns(UserWarning, match="12.5"):
+        cfg = load_config(_sched_cfg(tmp_path, blend={"alpha": 0.8, "low": LOW, "high": HIGH}))
+    assert [e["t_hr"] for e in cfg["wind"]["schedule"]] == [3, 5]
+    assert 15 < cfg["wind"]["schedule"][0]["speed_ms"] < 16
+
+
+@pytest.mark.parametrize("wind", [
+    {},                                                                   # neither
+    {"schedule": LOW, "blend": {"alpha": 0.5, "low": LOW, "high": HIGH}},  # both
+    {"schedule": [LOW[1], LOW[0]]},                                       # t_hr not increasing
+    {"schedule": [{"t_hr": 0, "speed_ms": 40, "direction_deg": 0}]},      # too fast
+    {"blend": {"alpha": 1.5, "low": LOW, "high": HIGH}},
+    {"blend": {"alpha": 0.5, "low": LOW, "high": HIGH[:1]}},              # different t_hr
+])
+def test_bad_schedule_rejected(tmp_path, wind):
+    with pytest.raises(ConfigError):
+        load_config(_sched_cfg(tmp_path, **wind))
+
+
+def test_plot_title_must_be_text(tmp_path):
+    with pytest.raises(ConfigError, match="plot.title"):
+        load_config(write(tmp_path, plot={"title": 5}))

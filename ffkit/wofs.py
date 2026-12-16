@@ -161,15 +161,14 @@ def nearest_schedule(valid_offsets_s, duration_s, max_hold_s=900.0):
     return schedule
 
 
-class WindGrid:
-    """Regular grid of wind points in the LOCAL domain frame, plus the
-    nearest-WoFS-cell lookup for every point.
+class Grid:
+    """Regular grid of wind points in the LOCAL domain frame, centred on the
+    domain and `pad_m` larger on every side.
 
     Attributes: x0, y0 (local m of the SW corner of the grid), width, height
-    (m), nx, ny, dx, xc, yc (cell centres), and jj, ii (WoFS row/column of the
-    nearest WoFS cell for every grid point, shape (ny, nx))."""
+    (m), nx, ny, dx, xc, yc (cell centres)."""
 
-    def __init__(self, domain, wofs_path, dx_m=1000.0, pad_m=3000.0):
+    def __init__(self, domain, dx_m=1000.0, pad_m=3000.0):
         if pad_m < 0.5 * dx_m:
             raise ValueError("pad_m must be at least half of dx_m (ForeFire NaN edge)")
         self.dx = float(dx_m)
@@ -182,6 +181,17 @@ class WindGrid:
         self.xc = self.x0 + (np.arange(self.nx) + 0.5) * self.dx
         self.yc = self.y0 + (np.arange(self.ny) + 0.5) * self.dx
 
+    def extent(self):
+        return {"x0": self.x0, "y0": self.y0, "width": self.width, "height": self.height,
+                "nx": self.nx, "ny": self.ny, "dx": self.dx}
+
+
+class WindGrid(Grid):
+    """A Grid plus the nearest-WoFS-cell lookup for every point: jj, ii (WoFS
+    row/column of the nearest WoFS cell, shape (ny, nx))."""
+
+    def __init__(self, domain, wofs_path, dx_m=1000.0, pad_m=3000.0):
+        super().__init__(domain, dx_m, pad_m)
         with netCDF4.Dataset(wofs_path) as ds:
             xlat = np.asarray(ds["xlat"][:], dtype=float)
             xlon = np.asarray(ds["xlon"][:], dtype=float)
@@ -211,10 +221,6 @@ class WindGrid:
         self.jj = cj[best].reshape(self.ny, self.nx)
         self.ii = ci[best].reshape(self.ny, self.nx)
         self.wofs_shape = xlat.shape
-
-    def extent(self):
-        return {"x0": self.x0, "y0": self.y0, "width": self.width, "height": self.height,
-                "nx": self.nx, "ny": self.ny, "dx": self.dx}
 
 
 def member_names(n_members, members="all", include_mean=True):

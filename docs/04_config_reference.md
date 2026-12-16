@@ -44,7 +44,7 @@ Perimeter options:
 
 ## `wind`
 
-`source` picks the kind of wind: `constant` (the default) or `wofs`.
+`source` picks the kind of wind: `constant` (the default), `wofs` or `schedule`.
 
 **Constant wind** (`source: constant`, or no `source`). It is the same
 everywhere and constant in time.
@@ -65,6 +65,28 @@ the wind varies in space and time ([09_wofs_ensemble.md](09_wofs_ensemble.md)).
 | `grid_dx_m` | 1000 | 100–3000 | Spacing (m) of the wind grid handed to ForeFire. Each point takes the nearest WoFS (3 km) cell. |
 | `pad_m` | 3000 | ≥ grid_dx_m/2 | How far the wind grid extends beyond the fire domain (m). Needed because ForeFire returns NaN wind near a layer's edge. |
 | `max_hold_min` | 15 | ≥ 0 | Warn if the run extends more than this before the first or after the last WoFS valid time. The nearest file's wind is held there. |
+
+**Prescribed wind that changes in time** (`source: schedule`). ONE run with
+a wind that is the same everywhere but changes through the run, e.g. hourly
+winds read from soundings or hodographs when there is no WoFS forecast. It
+runs exactly like a WoFS member (a new uniform wind frame every 5 minutes,
+swapped in by the worker), so its outputs and maps are the same as a
+WoFS mean-wind-only run; the run is called `run`.
+
+| key | default | range | meaning |
+|---|---|---|---|
+| `schedule` | (one of these two) | list | `[{t_hr, speed_ms, direction_deg}, ...]`, `t_hr` = hours after the run start, increasing. Between entries the wind is blended linearly in u and v (the direction turns the short way); before the first and after the last entry it is held. Each 5-minute frame uses the wind at the middle of its 5 minutes. |
+| `blend` | (one of these two) | | `{alpha, low, high}`: the schedule is `low + alpha × (high − low)` in u and v, entry by entry (`low` and `high` are schedules with the same `t_hr` values; `alpha` 0–1). E.g. `low` = surface winds, `high` = low-level-jet winds, `alpha` = the fraction of the jet mixed down. |
+| `grid_dx_m`, `pad_m` | 1000, 3000 | | As for WoFS: the (uniform) wind grid handed to ForeFire. |
+
+```yaml
+wind:
+  source: schedule
+  blend:
+    alpha: 0.8
+    low:  [{t_hr: 3, speed_ms: 6.9, direction_deg: 185}, {t_hr: 5, speed_ms: 6.3, direction_deg: 207}]
+    high: [{t_hr: 3, speed_ms: 17.9, direction_deg: 194}, {t_hr: 5, speed_ms: 19.0, direction_deg: 208}]
+```
 
 ## `run`
 
@@ -166,9 +188,11 @@ Map appearance only; it never changes the fire.
 | `reference_perimeter` | `null` | A polygon file (lon/lat) outlined on every WoFS map as a wide pale band, e.g. the fire's final perimeter; `reference_label` names it in the legend. |
 | `spread_scale` | `fixed` | Colours of the spread maps and animation (black = not moving → red = fastest). `fixed`: the same km/h scale for every map; `percentile`: rank within each perimeter (red = its fastest points). |
 | `spread_max_kmh` | 3 | `fixed` scale: full red at this local spread rate or faster. |
-| `animation` | `true` | Also write three GIFs with one frame per output step: `ensemble_mean_animation.gif` (spread map), `ensemble_members_animation.gif` and `ensemble_probability_animation.gif`. Use a short `run.output_interval_min` (e.g. 5) for smooth animations. |
+| `animation` | `true` | Also write three GIFs with one frame per output step: `ensemble_mean_animation.gif` (spread map; `spread_animation.gif` for a `schedule` run), `ensemble_members_animation.gif` and `ensemble_probability_animation.gif`. Use a short `run.output_interval_min` (e.g. 5) for smooth animations. |
 | `animation_frame_ms` | 150 | Time per GIF frame (the last frame is held 2 s). |
 | `local_time` | `null` | e.g. `{name: CST, utc_offset_hr: -6}`: adds local clock time to map titles. |
+| `title` | `null` | WoFS/schedule maps: the bold first line of every title (default: `case_name`). Below it the kit adds `subtitle`, what the map shows and when (time since the start, UTC and local time), and the run's parameters (spread factor, dead fuel moisture, which non-burnables burn slowed and how much). |
+| `subtitle` | `null` | Optional second title line, e.g. where the wind came from. |
 | `barb_spacing_km` | 10 | WoFS maps: distance between barbs (1–100 km), drawn light and behind the perimeters. The wind grid is ~1 km, so every point would be thousands of barbs on a large area. `ffkit-plot CONFIG --barb-spacing-km 5` overrides it. Constant-wind maps always use a 9 × 9 grid of barbs. |
 
 ## `forefire`

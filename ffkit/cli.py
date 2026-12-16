@@ -93,7 +93,7 @@ def _exit_code(summary):
 
 def _plot_any(cfg, zoom):
     from .plotting import plot_case, plot_ensemble
-    if cfg["wind"]["source"] == "wofs":
+    if cfg["wind"]["source"] in ("wofs", "schedule"):
         plot_ensemble(cfg, zoom=True)
     else:
         plot_case(cfg, zoom=zoom)
@@ -125,7 +125,7 @@ def all_steps():
     cfg = load_config(_config_parser("Build, run and plot one case.").parse_args().config)
     build_case(cfg)
     summary = run_case(cfg)
-    if cfg["wind"]["source"] == "wofs":
+    if cfg["wind"]["source"] in ("wofs", "schedule"):
         _plot_any(cfg, True)
     else:
         _plot_any(cfg, False)

@@ -16,6 +16,7 @@ from pathlib import Path
 import yaml
 
 from . import ROOT, fuels
+from .wind import blend_schedules
 
 # Known-good ForeFire settings for this fuel/domain setup (30 m LANDFIRE grid,
 # Rothermel model). See docs/05_forefire_parameters.md for what each does.
@@ -53,6 +54,8 @@ DEFAULTS = {
         "animation": True,                # GIF of the mean-wind run at every output step (WoFS)
         "animation_frame_ms": 150,
         "local_time": None,               # e.g. {name: CST, utc_offset_hr: -6} (labels only)
+        "title": None,                    # first title line (default: case_name)
+        "subtitle": None,                 # optional second line, e.g. how the wind was made
     },
 }
 
@@ -144,6 +147,57 @@ def _validate_wofs(wind):
         raise ConfigError("wind.max_hold_min must be >= 0")
 
 
+SCHEDULE_DEFAULTS = {"grid_dx_m": 1000.0, "pad_m": 3000.0}
+
+
+def _validate_entries(entries, where):
+    if not isinstance(entries, list) or not entries:
+        raise ConfigError(f"{where} must be a list of {{t_hr, speed_ms, direction_deg}}")
+    for i, e in enumerate(entries):
+        if not isinstance(e, dict) or set(e) != {"t_hr", "speed_ms", "direction_deg"}:
+            raise ConfigError(f"{where}[{i}] must have exactly t_hr, speed_ms, direction_deg")
+        if not 0 <= e["speed_ms"] <= 30:
+            raise ConfigError(f"{where}[{i}].speed_ms must be between 0 and 30 m/s")
+        if not 0 <= e["direction_deg"] <= 360:
+            raise ConfigError(f"{where}[{i}].direction_deg must be between 0 and 360")
+    t = [e["t_hr"] for e in entries]
+    if any(b <= a for a, b in zip(t, t[1:])):
+        raise ConfigError(f"{where}: t_hr must increase from one entry to the next")
+
+
+def _validate_schedule(wind):
+    """wind.source: schedule. Either `schedule` (the winds themselves) or
+    `blend` ({alpha, low, high}: low + alpha * (high - low) in u/v, e.g. the
+    surface wind plus a fraction of the low-level jet). Fills in
+    wind["schedule"] either way."""
+    has_s, has_b = "schedule" in wind, "blend" in wind
+    if has_s == has_b:
+        raise ConfigError("wind.source: schedule needs exactly ONE of wind.schedule or wind.blend")
+    if has_b:
+        b = wind["blend"]
+        if not isinstance(b, dict) or set(b) != {"alpha", "low", "high"}:
+            raise ConfigError("wind.blend must have exactly alpha, low, high")
+        if not (isinstance(b["alpha"], (int, float)) and 0 <= b["alpha"] <= 1):
+            raise ConfigError("wind.blend.alpha must be between 0 and 1")
+        _validate_entries(b["low"], "wind.blend.low")
+        _validate_entries(b["high"], "wind.blend.high")
+        try:
+            wind["schedule"] = blend_schedules(b["low"], b["high"], b["alpha"])
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from None
+    _validate_entries(wind["schedule"], "wind.schedule")
+    for key, val in SCHEDULE_DEFAULTS.items():
+        wind.setdefault(key, val)
+    if wind["pad_m"] < 0.5 * wind["grid_dx_m"]:
+        raise ConfigError("wind.pad_m must be at least half of wind.grid_dx_m")
+    peak = max(e["speed_ms"] for e in wind["schedule"])
+    if peak > HIGH_WIND_WARN_MS:
+        warnings.warn(
+            f"wind.schedule reaches {peak:.1f} m/s > {HIGH_WIND_WARN_MS} m/s: runs this windy "
+            "have collapsed or hung before (docs/06_known_issues.md, issue 5). The run is "
+            "protected by a timeout, but expect a possible FAILED/TIMEOUT status.")
+
+
 def validate(cfg):
     """Check required keys and value ranges. Raises ConfigError on problems,
     issues warnings for values that are legal but risky."""
@@ -166,11 +220,13 @@ def validate(cfg):
 
     wind = cfg["wind"]
     source = wind.get("source", "constant")
-    if source not in ("constant", "wofs"):
-        raise ConfigError("wind.source must be 'constant' or 'wofs'")
+    if source not in ("constant", "wofs", "schedule"):
+        raise ConfigError("wind.source must be 'constant', 'wofs' or 'schedule'")
     wind["source"] = source
     if source == "wofs":
         _validate_wofs(wind)
+    elif source == "schedule":
+        _validate_schedule(wind)
     else:
         _validate_constant_wind(wind)
 
@@ -218,6 +274,9 @@ def validate(cfg):
         raise ConfigError("plot.animation must be true or false")
     if not 20 <= plot["animation_frame_ms"] <= 5000:
         raise ConfigError("plot.animation_frame_ms must be between 20 and 5000")
+    for key in ("title", "subtitle"):
+        if plot[key] is not None and not isinstance(plot[key], str):
+            raise ConfigError(f"plot.{key} must be text (put it in quotes)")
     lt = plot["local_time"]
     if lt is not None and (not isinstance(lt, dict) or set(lt) != {"name", "utc_offset_hr"}):
         raise ConfigError("plot.local_time must be {name: CST, utc_offset_hr: -6}")

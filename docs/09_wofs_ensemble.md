@@ -143,7 +143,7 @@ Under `cases/<case_name>/`:
 
 | file | contents |
 |---|---|
-| `ensemble_summary.json` | every member's status, wall clock, time-mean wind, peak domain-mean speed and per-step metrics; the WoFS schedule (which file is used from when) and the wind grid |
+| `ensemble_summary.json` | every member's status, wall clock, time-mean wind, peak domain-mean speed and per-step metrics; `main_run` (the run on the spread maps), and under `wofs` the WoFS schedule (which file is used from when) and the wind grid |
 | `members/<name>/run_summary.json` | the same for one member, in the single-run format ([07_outputs.md](07_outputs.md)) |
 | `members/<name>/output/perimeter_t*.geojson` | ForeFire's raw perimeters (approximate lon/lat) |
 | `members/<name>/output/perimeters.geojson` | all steps in true lon/lat, for GIS |
@@ -157,6 +157,24 @@ Under `cases/<case_name>/`:
 Members whose run failed or timed out before a given time count as **no
 fire** at that time in the probability map. The map title says how many
 there were.
+
+A `wind.source: schedule` run (one prescribed wind that changes in time,
+[04_config_reference.md](04_config_reference.md#wind)) writes the same files
+for its single run `members/run/`: `ensemble_summary.json` (with the
+schedule under `wind_schedule`), `output/t{H}h_spread.png` and
+`output/spread_animation.gif`. There are no members or probability maps.
+
+### Scoring against an observed perimeter
+
+```bash
+python -m ffkit.score config/best_runs/ross_a0p*.yaml --target-acres 50000
+```
+
+compares each case's main run (the ensemble-mean-wind run, or the schedule
+run) at the END of the run with its `plot.reference_perimeter`, and prints
+and saves (`score.json`) the burned acres, the difference from the target
+size, the share of the observed area burned, the share of the simulated
+area inside the observed perimeter, and the Jaccard index (overlap / union).
 
 ---
 

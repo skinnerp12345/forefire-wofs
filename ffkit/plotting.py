@@ -226,10 +226,16 @@ def _view(all_xy_km, Lx_km, Ly_km, zoom, clamp=True):
     return (lo[0], hi[0]), (lo[1], hi[1])
 
 
-def _mean_wind_at(case, t_s):
-    """Ensemble-mean wind frame active at t_s: (xc_km, yc_km, U, V) or None."""
+def _main_run(summary):
+    """Name of the run drawn on the spread maps: the ensemble-mean-wind run
+    ("mean") for WoFS, the single run ("run") for a wind schedule."""
+    return summary.get("main_run", "mean")
+
+
+def _mean_wind_at(case, t_s, main="mean"):
+    """Wind frame of the main run active at t_s: (xc_km, yc_km, U, V, file) or None."""
     from . import wofs
-    path = case / "members" / "mean" / "wind_frames.npz"
+    path = case / "members" / main / "wind_frames.npz"
     if not path.exists():
         return None
     fr = wofs.load_frames(path)
@@ -359,9 +365,9 @@ def _draw_gradient(ax, rings, values, norm, lw=2.0):
     return ax.collections[-1] if rings else None
 
 
-def _barbs(ax, cfg, case, t):
-    """Thinned ensemble-mean wind barbs (behind the fire). Returns True if drawn."""
-    wind = _mean_wind_at(case, t) if cfg["plot"]["wind_barbs"] else None
+def _barbs(ax, cfg, case, t, main="mean"):
+    """Thinned wind barbs of the main run (behind the fire). Returns True if drawn."""
+    wind = _mean_wind_at(case, t, main) if cfg["plot"]["wind_barbs"] else None
     if wind is None:
         return False
     xc, yc, U, V, fname = wind
@@ -372,6 +378,62 @@ def _barbs(ax, cfg, case, t):
              V[np.ix_(jj, ii)] * MS_TO_KT, length=5.5, linewidth=0.7,
              color="#5b6b7d", alpha=0.6, zorder=2)
     return True
+
+
+# Plain names of the non-burnable FBFM40 codes, for the parameter line of the titles.
+NB_NAMES = {91: "roads/towns", 92: "snow/ice", 93: "farmland", 98: "water", 99: "bare ground"}
+
+
+def _param_line(cfg):
+    """'spread factor 0.2 · dead fuel moisture 3% · non-burnables burn slowed: ...'"""
+    ff, fuel = cfg.get("forefire") or {}, cfg.get("fuel") or {}
+    parts = []
+    if "propagationSpeedAdjustmentFactor" in ff:
+        parts.append(f"spread factor {ff['propagationSpeedAdjustmentFactor']:g}")
+    md = fuel.get("dead_fuel_moisture")
+    if md is not None:
+        parts.append(f"dead fuel moisture {md * 100:g}%")
+    by_factor = {}
+    for rule in fuel.get("nonburnable_fill") or []:
+        names = [NB_NAMES.get(c, f"NB {c}") for c in rule["codes"]]
+        if rule.get("max_width_m"):
+            names = [f"narrow {n}" for n in names]
+        by_factor.setdefault(rule.get("spread_factor", 1), []).extend(names)
+    if by_factor:
+        groups = [f"{', '.join(n)} {f:g}×" for f, n in sorted(by_factor.items(), reverse=True)]
+        parts.append("non-burnables burn slowed: " + "; ".join(groups))
+    return " · ".join(parts)
+
+
+def _wrap(text, ax, fontsize, bold=False):
+    """Wrap text to (about) the map's width, so titles never stick out past
+    the map (fixed-size GIF frames would cut them off)."""
+    import textwrap
+    ax.apply_aspect()
+    width_pt = ax.get_position().width * ax.figure.get_figwidth() * 72
+    chars = max(40, int(width_pt / (fontsize * (0.62 if bold else 0.53))))
+    return textwrap.wrap(text, chars)
+
+
+def _title(ax, cfg, summary, what, t, note=""):
+    """Map title: plot.title (default case_name) in bold, then the optional
+    plot.subtitle, what is shown and when, and the run's parameters, wrapped
+    to the map's width. Call after the map limits are set."""
+    opts = _plot_opts(cfg)
+    when = f"{_elapsed(t)} · {_time_label(cfg, summary['start_time_utc'], t)}"
+    parts = [opts.get("subtitle"), f"{what} · {when}" if what else when, _param_line(cfg), note]
+    lines = [ln for part in parts if part for ln in _wrap(part, ax, 8.5)]
+    ax.text(0, 1.012, "\n".join(lines), transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=8.5, linespacing=1.4)
+    ax.set_title("\n".join(_wrap(opts.get("title") or summary["case_name"], ax, 12.5, bold=True)),
+                 fontsize=12.5, fontweight="bold", loc="left", pad=8 + 12.5 * len(lines))
+
+
+def _barb_note(cfg, summary, barbs):
+    if not barbs:
+        return ""
+    what = "ensemble-mean 10-m wind" if _main_run(summary) == "mean" else "wind"
+    return f"barbs: {what} (kt), every ~{cfg['plot']['barb_spacing_km']:g} km"
 
 
 def _elapsed(t_s):
@@ -415,7 +477,9 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     initial = _initial_fronts_km(cfg, domain) if summary["ignition"]["type"] == "perimeter" else []
     reference = _reference_rings_km(cfg, domain)
 
-    members = [m for m in summary["members"] if m["member"] != "mean"]
+    main = _main_run(summary)
+    members = [m for m in summary["members"] if m["member"] != main]
+    prefix = "ensemble_" if members or main == "mean" else ""
     colors = member_colors(len(members))
     all_times = sorted({s["t_s"] for m in summary["members"] for s in m["steps"]} |
                        set(_requested_times(cfg)))
@@ -425,21 +489,21 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
     rings = {}
     for m in summary["members"]:
         steps = {s["t_s"] for s in m["steps"]}
-        want = all_times if m["member"] == "mean" else times
+        want = all_times if m["member"] == main else times
         for t in want:
             path = case / "members" / m["member"] / "output" / f"perimeter_t{t:05d}.geojson"
             polys = read_polygons(path, domain) if (path.exists() and t in steps) else None
             if polys:
                 rings[(m["member"], t)] = [p[0] / 1000 for p in polys]
-    mean_times = sorted(t for (n, t) in rings if n == "mean")
+    mean_times = sorted(t for (n, t) in rings if n == main)
 
     def mean_rates(t):
         """Spread rate along the mean-wind run's perimeter at time t (vs the step before)."""
         k = mean_times.index(t)
-        prev, t_prev = (rings[("mean", mean_times[k - 1])], mean_times[k - 1]) if k else (initial, 0)
+        prev, t_prev = (rings[(main, mean_times[k - 1])], mean_times[k - 1]) if k else (initial, 0)
         if not prev:
             return None
-        return spread_rates_kmh(rings[("mean", t)], prev, t - t_prev)
+        return spread_rates_kmh(rings[(main, t)], prev, t - t_prev)
 
     all_xy = [xy for rr in rings.values() for xy in rr] + initial + reference
     clamp = bg[0] == "fuels"
@@ -449,28 +513,28 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
         label = _elapsed(t)
         valid = _time_label(cfg, summary["start_time_utc"], t)
 
-        if not members:              # mean-wind run only: just the spread map
-            if ("mean", t) in rings:
+        if not members:              # one run only (mean wind or schedule): just the spread map
+            if (main, t) in rings:
                 fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                                        rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha)
-                written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_spread.png"))
+                                        rings[(main, t)], mean_rates(t), t, label, valid, fuel_alpha)
+                written.append(_save(fig, case / "output" / f"{prefix}t{t / 3600:g}h_spread.png"))
             continue
 
         # ---- members ("spaghetti") map
         rings_t = {m["member"]: rings[(m["member"], t)] for m in members if (m["member"], t) in rings}
         fig = _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                              members, colors, rings_t, rings.get(("mean", t), []), t, fuel_alpha)
+                              members, colors, rings_t, rings.get((main, t), []), t, fuel_alpha)
         written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_members.png"))
 
         # ---- probability map
         fig = _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference,
-                                  members, rings_t, rings.get(("mean", t), []), t, fuel_alpha)
+                                  members, rings_t, rings.get((main, t), []), t, fuel_alpha)
         written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_probability.png"))
 
         # ---- spread map: the ensemble-mean-wind run, coloured by local spread rate
-        if ("mean", t) in rings:
+        if (main, t) in rings:
             fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                                    rings[("mean", t)], mean_rates(t), t, label, valid, fuel_alpha)
+                                    rings[(main, t)], mean_rates(t), t, label, valid, fuel_alpha)
             written.append(_save(fig, case / "output" / f"ensemble_t{t / 3600:g}h_spread.png"))
 
     if _plot_opts(cfg).get("animation") and mean_times:
@@ -488,10 +552,9 @@ def plot_ensemble(cfg, zoom=True, fuel_alpha=0.5, hours_only=True):
 def _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                     members, colors, rings_t, mean_rings, t, fuel_alpha, dpi=140):
     """Members ("spaghetti") map at time t. rings_t: {member: [rings km]}."""
-    label, valid = _elapsed(t), _time_label(cfg, summary["start_time_utc"], t)
     fig, ax = plt.subplots(figsize=(11, 7), dpi=dpi)
     _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
-    barbs = _barbs(ax, cfg, case, t)
+    barbs = _barbs(ax, cfg, case, t, _main_run(summary))
     for m, c in zip(members, colors):
         for j, xy in enumerate(rings_t.get(m["member"], [])):
             ax.plot(*_closed(xy), "-", color=c, lw=1.0, zorder=4,
@@ -505,18 +568,14 @@ def _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, referen
                 label="initial perimeter" if j == 0 else None)
     _finish_map(ax, bg, domain, xlim, ylim)
     ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
-    barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
-                 f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
-    ax.set_title(f"{summary['case_name']}: WoFS members, {label} (valid {valid})\n"
-                 f"{len(rings_t)}/{len(members)} members have a valid perimeter{barb_note}",
-                 fontsize=10)
+    _title(ax, cfg, summary, f"WoFS members ({len(rings_t)} of {len(members)} with a valid perimeter)",
+           t, _barb_note(cfg, summary, barbs))
     return fig
 
 
 def _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference,
                         members, rings_t, mean_rings, t, fuel_alpha, dpi=140):
     """Probability-of-fire map at time t (fraction of members burning each point)."""
-    label, valid = _elapsed(t), _time_label(cfg, summary["start_time_utc"], t)
     xs, ys, prob = probability_grid(rings_t, len(members), xlim, ylim)
     fig, ax = plt.subplots(figsize=(11, 7.6), dpi=dpi)
     _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
@@ -538,9 +597,10 @@ def _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference
     cb.ax.set_xticklabels([f"{int(round(v * 100))}%" for v in PROB_LEVELS])
     cb.set_label(f"probability of fire (fraction of {len(members)} members)")
     n_missing = len(members) - len(rings_t)
-    ax.set_title(f"{summary['case_name']}: probability of fire, {label} (valid {valid})\n"
-                 f"members without a valid perimeter at this time count as no fire "
-                 f"({n_missing} of {len(members)})", fontsize=10)
+    what = f"Probability of fire from {len(members)} WoFS members"
+    if n_missing:
+        what += f" ({n_missing} without a valid perimeter count as no fire)"
+    _title(ax, cfg, summary, what, t)
     return fig
 
 
@@ -612,7 +672,7 @@ def _animate_members_probability(cfg, case, summary, domain, bg, xlim, ylim, ini
             polys = read_polygons(path, domain) if (path.exists() and t in steps[name]) else None
             if polys:
                 rings_t[name] = [p[0] / 1000 for p in polys]
-        mean_rings = rings.get(("mean", t), [])
+        mean_rings = rings.get((_main_run(summary), t), [])
         fig = _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                               members, colors, rings_t, mean_rings, t, fuel_alpha, dpi=ANIMATION_DPI)
         mem_gif.add(fig)
@@ -640,7 +700,7 @@ def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference
     """One spread map (also one animation frame, with dpi=ANIMATION_DPI)."""
     fig, ax = plt.subplots(figsize=(11, 7.6), dpi=dpi)
     _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha)
-    barbs = _barbs(ax, cfg, case, t)
+    barbs = _barbs(ax, cfg, case, t, _main_run(summary))
     for j, xy in enumerate(history):                       # earlier hourly perimeters (animation)
         ax.plot(*_closed(xy), "-", color="#8c8c8c", lw=0.6, zorder=4,
                 label="earlier perimeters (hourly)" if j == 0 else None)
@@ -659,27 +719,25 @@ def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference
             ax.plot(*_closed(xy), "-", color="k", lw=2.0, zorder=6.5)
     _finish_map(ax, bg, domain, xlim, ylim)
     ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
-    barb_note = (f"; barbs = ensemble-mean 10-m wind (kt), every ~"
-                 f"{cfg['plot']['barb_spacing_km']:g} km" if barbs else "")
-    ax.set_title(f"{summary['case_name']}: ensemble-mean-wind run, {label} (valid {valid})\n"
-                 f"perimeter coloured by local spread rate since the previous output{barb_note}",
-                 fontsize=10)
+    what = "Ensemble-mean-wind run" if _main_run(summary) == "mean" else ""
+    _title(ax, cfg, summary, what, t, _barb_note(cfg, summary, barbs))
     return fig, ax
 
 
 def _animate_mean(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
                   rings, mean_times, mean_rates, fuel_alpha):
     """GIF of the spread map at every output step of the mean-wind run."""
-    gif, history = _GifWriter(), []
+    gif, history, main = _GifWriter(), [], _main_run(summary)
     for t in mean_times:
         fig, ax = _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference,
-                                rings[("mean", t)], mean_rates(t), t, _elapsed(t),
+                                rings[(main, t)], mean_rates(t), t, _elapsed(t),
                                 _time_label(cfg, summary["start_time_utc"], t), fuel_alpha,
                                 history=list(history), dpi=ANIMATION_DPI)
         gif.add(fig)
         if t % 3600 == 0:
-            history.extend(rings[("mean", t)])
-    return gif.write(case / "output" / "ensemble_mean_animation.gif", cfg)
+            history.extend(rings[(main, t)])
+    name = "ensemble_mean_animation.gif" if main == "mean" else "spread_animation.gif"
+    return gif.write(case / "output" / name, cfg)
 
 
 def _requested_times(cfg):
