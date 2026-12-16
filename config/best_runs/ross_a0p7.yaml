@@ -70,8 +70,8 @@ forefire:
   minSpeed: 0.009
 
 plot:
-  title: "Ross Fire, TX: ForeFire forecast, 10 pm CDT 24 Aug to 6 am CDT 25 Aug 2026"
-  subtitle: "Wind: surface + 0.7 × (0.5 km low-level jet − surface), DFW HRRR hodographs 06–08Z · same everywhere, changes hourly"
+  title: "Ross Fire, TX: ForeFire forecast, 10 pm 24 Aug to 6 am 25 Aug 2026 (CDT)"
+  subtitle: "Wind (same everywhere, changes hourly): surface + 0.7 × (0.5 km jet − surface), DFW HRRR hodographs 06–08Z"
   background: basemap
   basemap_dir: data/basemap/ross             # made with: python -m ffkit.basemap --landfire data/landfire_ross66p/landfire_aoi.tif --tag ross
   reference_perimeter: data/perimeters/ross_20260825_11z_6am_fox4_adjusted.geojson

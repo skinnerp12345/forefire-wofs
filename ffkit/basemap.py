@@ -256,13 +256,14 @@ def scale_bar(ax, xlim, ylim):
             fontsize=8, zorder=8, bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.7))
 
 
-def locator(fig, ax, layers, domain, xlim, ylim):
-    """Small inset map of the region's states with the view outlined."""
+def locator(fig, ax, layers, domain, xlim, ylim, outside=False):
+    """Inset map of the region's states with the view outlined: in the
+    lower-right corner of the map, or (outside=True) beside it, larger."""
     to_ll = pyproj.Transformer.from_crs(domain["crs_wkt"], "EPSG:4326", always_xy=True)
     cx, cy = (np.mean(xlim) * 1000 + domain["left"], np.mean(ylim) * 1000 + domain["bottom"])
     clon, clat = to_ll.transform(cx, cy)
     near = box(clon - 9, clat - 6, clon + 9, clat + 6)
-    ins = ax.inset_axes([0.79, 0.02, 0.2, 0.3])
+    ins = ax.inset_axes([1.02, 0.0, 0.5, 0.42] if outside else [0.75, 0.02, 0.24, 0.34])
     for g, p in layers.get("states", []):
         if g.intersects(near):
             for part in getattr(g, "geoms", [g]):
