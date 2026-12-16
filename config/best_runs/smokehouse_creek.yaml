@@ -66,7 +66,7 @@ plot:
   background: basemap
   basemap_dir: data/basemap/smokehouse
   reference_perimeter: data/perimeters/smokehouse_creek_final_wfigs.geojson
-  reference_label: "final perimeter (NIFC, 1,054,153 ac)"
+  reference_label: "final perimeter (1,054,153 ac)"
   wind_barbs: true
   barb_spacing_km: 10
   spread_scale: fixed
