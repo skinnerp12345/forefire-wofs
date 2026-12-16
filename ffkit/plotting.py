@@ -221,8 +221,8 @@ def _view(all_xy_km, Lx_km, Ly_km, zoom, clamp=True):
     allxy = np.vstack(all_xy_km)
     pad = max(1.0, 0.15 * np.ptp(allxy, axis=0).max())
     lo, hi = allxy.min(axis=0) - pad, allxy.max(axis=0) + pad
-    # a view taller than wide would be a thin strip on the landscape figure:
-    # widen it to a square (the legend and inset map then go beside it)
+    # a view taller than wide would be a thin strip on the landscape figure
+    # (legend and inset map covering the fire): widen it to a square
     if hi[1] - lo[1] > hi[0] - lo[0]:
         extra = 0.5 * ((hi[1] - lo[1]) - (hi[0] - lo[0]))
         lo[0], hi[0] = lo[0] - extra, hi[0] + extra
@@ -294,26 +294,12 @@ def _draw_background(ax, bg, domain, xlim, ylim, fuel_alpha=0.5):
         basemap.draw(ax, data, domain, xlim, ylim)
 
 
-def _side_panel(xlim, ylim):
-    """True for square-ish views: the legend and inset map go BESIDE the
-    map, where they cannot cover the fire. Wide views keep them inside."""
-    return (ylim[1] - ylim[0]) > 0.75 * (xlim[1] - xlim[0])
-
-
-def _legend(ax, xlim, ylim, **kw):
-    if _side_panel(xlim, ylim):
-        kw.update(loc="upper left", bbox_to_anchor=(1.02, 1.0), borderaxespad=0)
-    else:
-        kw.setdefault("loc", "upper left")
-    return ax.legend(**kw)
-
-
 def _finish_map(ax, bg, domain, xlim, ylim):
     _finish(ax, xlim, ylim)
     if bg[0] == "basemap":
         from . import basemap
         basemap.scale_bar(ax, xlim, ylim)
-        basemap.locator(ax.figure, ax, bg[1], domain, xlim, ylim, outside=_side_panel(xlim, ylim))
+        basemap.locator(ax.figure, ax, bg[1], domain, xlim, ylim)
 
 
 def _reference_rings_km(cfg, domain):
@@ -430,8 +416,6 @@ def _wrap(text, ax, fontsize, bold=False):
     import textwrap
     ax.apply_aspect()
     width_pt = ax.get_position().width * ax.figure.get_figwidth() * 72
-    if _side_panel(ax.get_xlim(), ax.get_ylim()):
-        width_pt *= 1.45                       # the title may run over the side panel too
     chars = max(40, int(width_pt / (fontsize * (0.62 if bold else 0.53))))
     return textwrap.wrap(text, chars)
 
@@ -588,8 +572,7 @@ def _members_figure(cfg, case, summary, domain, bg, xlim, ylim, initial, referen
         ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
                 label="initial perimeter" if j == 0 else None)
     _finish_map(ax, bg, domain, xlim, ylim)
-    side = _side_panel(xlim, ylim)
-    _legend(ax, xlim, ylim, fontsize=6.5, ncol=2 if side else 3, framealpha=0.9)
+    ax.legend(loc="upper left", fontsize=6.5, ncol=3, framealpha=0.9)
     _title(ax, cfg, summary, f"WoFS members ({len(rings_t)} of {len(members)} with a valid perimeter)",
            t, _barb_note(cfg, summary, barbs))
     return fig
@@ -613,7 +596,7 @@ def _probability_figure(cfg, summary, domain, bg, xlim, ylim, initial, reference
         ax.plot(*_closed(xy), "--", color="k", lw=1.0, zorder=6,
                 label="initial perimeter" if j == 0 else None)
     _finish_map(ax, bg, domain, xlim, ylim)
-    _legend(ax, xlim, ylim, fontsize=8, framealpha=0.9)
+    ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
     cb = fig.colorbar(pcm, ax=ax, orientation="horizontal", fraction=0.045, pad=0.1,
                       ticks=PROB_LEVELS)
     cb.ax.set_xticklabels([f"{int(round(v * 100))}%" for v in PROB_LEVELS])
@@ -740,7 +723,7 @@ def _spread_frame(cfg, case, summary, domain, bg, xlim, ylim, initial, reference
         for xy in mean_rings:
             ax.plot(*_closed(xy), "-", color="k", lw=2.0, zorder=6.5)
     _finish_map(ax, bg, domain, xlim, ylim)
-    _legend(ax, xlim, ylim, fontsize=8, framealpha=0.9)
+    ax.legend(loc="upper left", fontsize=8, framealpha=0.9)
     what = "Ensemble-mean-wind run" if _main_run(summary) == "mean" else ""
     _title(ax, cfg, summary, what, t, _barb_note(cfg, summary, barbs))
     return fig, ax
