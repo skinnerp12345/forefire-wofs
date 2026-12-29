@@ -1,0 +1,76 @@
+# =============================================================================
+# Smokehouse Creek fire (Texas Panhandle): ForeFire WoFS ensemble forecast,
+# 21Z 27 Feb -> 03Z 28 Feb 2024 (3 pm -> 9 pm CST, 6 h), from the estimated
+# 21Z perimeter. One WoFS initialization (2100 UTC): 18 members + a run with
+# the ensemble-mean wind.
+#
+# Run (from ~/forefire-wofs, with `conda activate ffkit`):
+#   ffkit-all config/best_runs/smokehouse_creek.yaml
+# =============================================================================
+
+case_name: smokehouse_creek
+
+# 150 x 70 km LANDFIRE area (LF2024 fuels), fetched with
+#   ffkit-fetch --lat 35.81 --lon -100.685 --width-km 150 --height-km 70 ...
+landfire_tif: data/landfire_smokehouse150x70/landfire_aoi.tif
+
+ignition:
+  perimeter: data/perimeters/smokehouse_creek_20240227_21z_estimate.geojson
+
+wind:
+  source: wofs
+  wofs_dir: "20240227_2100"     # quotes needed: YAML would read 20240227_2100 as a number
+  members: all
+  include_mean: true
+  grid_dx_m: 1000
+  pad_m: 3000
+  max_hold_min: 15
+
+run:
+  duration_hr: 6
+  output_interval_min: 5        # a perimeter every 5 min (the WoFS wind also changes every 5 min)
+  timeout_s: 7200               # per member
+  max_workers: 4                # members run at the same time
+
+fuel:
+  dead_fuel_moisture: 0.03
+  # Non-burnable cells burn as a slower copy of a burnable fuel (heat content
+  # x factor). Lakes and wide water stay walls.
+  nonburnable_fill:
+    - codes: [93]               # farmland -> GR2 grass, at half speed
+      fill: 102
+      spread_factor: 0.5
+    - codes: [91]               # roads and towns -> surrounding fuel
+      fill: neighbors
+      spread_factor: 0.1
+    - codes: [99]               # narrow bare ground (dirt roads, sandbars)
+      max_width_m: 90
+      fill: neighbors
+      spread_factor: 0.1
+    - codes: [98]               # creeks and narrow rivers
+      max_width_m: 90
+      fill: neighbors
+      spread_factor: 0.1
+
+forefire:
+  # 40 m front spacing: at 10 m a ~334 km long perimeter never produced output.
+  perimeterResolution: 40
+  spatialIncrement: 12          # keep at 0.3 x perimeterResolution
+  propagationSpeedAdjustmentFactor: 0.6
+  windReductionFactor: 0.4
+  minSpeed: 0.009
+
+plot:
+  title: "Smokehouse Creek Fire, TX: ForeFire forecast with WoFS ensemble wind"
+  subtitle: "WoFS initialized 21Z 27 Feb 2024 · 18 members + a run with the ensemble-mean wind · starts from the estimated 21Z perimeter"
+  background: basemap
+  basemap_dir: data/basemap/smokehouse
+  reference_perimeter: data/perimeters/smokehouse_creek_final_wfigs.geojson
+  reference_label: "final perimeter (1,054,153 ac)"
+  wind_barbs: true
+  barb_spacing_km: 10
+  spread_scale: fixed
+  spread_max_kmh: 3
+  animation: true
+  animation_frame_ms: 150
+  local_time: {name: CST, utc_offset_hr: -6}

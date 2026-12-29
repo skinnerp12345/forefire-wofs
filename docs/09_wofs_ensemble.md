@@ -17,6 +17,9 @@ ffkit-wofs-info config/example_wofs_ensemble.yaml     # is the area inside the W
 ffkit-all config/example_wofs_ensemble.yaml            # build + 19 runs + maps
 ```
 
+If `wofs_dir` is a folder name made of digits and underscores, put it in
+quotes (`wofs_dir: "20240227_2100"`): YAML otherwise reads it as a number.
+
 The example config is `config/example_wofs_ensemble.yaml`. The WoFS files
 themselves are not in the repository: they're large, and each forecast covers
 a different region. Ask your advisor where to find them.
@@ -28,8 +31,13 @@ a different region. Ask your advisor where to find them.
 Files are named `wofs_ALL_<step>_<initdate>_<initHHMM>_<validHHMM>.nc`, one
 per 5-min forecast step. For example, `wofs_ALL_12_20260518_2300_0000.nc` is
 step 12 (60 min) of the 23:00 UTC forecast, valid at 00:00 UTC **the next
-day**. The name doesn't carry the valid date, so the kit reads times from the
-global attributes `init_time` / `valid_time` (`YYYYMMDD_HHMMSS`, UTC).
+day**. The kit takes each file's times from its **name**: the forecast start
+date and time, and the valid clock time, rolled over to the next day after
+midnight. The global attributes `init_time` / `valid_time`
+(`YYYYMMDD_HHMMSS`, UTC) are only a cross-check, because some series label
+every time after 00 UTC one day early
+([issue 8](06_known_issues.md#issue-8-wofs-time-attributes-one-day-early-after-midnight)).
+Files whose names don't follow this pattern fall back to the attributes.
 
 The kit uses only these variables:
 
@@ -84,6 +92,10 @@ fire node.
 
 ### Members
 
+`wind.members: []` with `include_mean: true` runs only the ensemble-mean
+wind (one run): quick for comparing settings. Only the spread maps are made
+then (no members or probability maps).
+
 Members are numbered `m01`..`m18` in WoFS order (`ne` index 0..17). `mean`
 is the vector mean of u and v over all members at each grid point and
 time. It is **not** the mean of the members' fire runs. Each run is its own
@@ -131,19 +143,56 @@ Under `cases/<case_name>/`:
 
 | file | contents |
 |---|---|
-| `ensemble_summary.json` | every member's status, wall clock, time-mean wind, peak domain-mean speed and per-step metrics; the WoFS schedule (which file is used from when) and the wind grid |
+| `ensemble_summary.json` | every member's status, wall clock, time-mean wind, peak domain-mean speed and per-step metrics; `main_run` (the run on the spread maps), and under `wofs` the WoFS schedule (which file is used from when) and the wind grid |
 | `members/<name>/run_summary.json` | the same for one member, in the single-run format ([07_outputs.md](07_outputs.md)) |
 | `members/<name>/output/perimeter_t*.geojson` | ForeFire's raw perimeters (approximate lon/lat) |
 | `members/<name>/output/perimeters.geojson` | all steps in true lon/lat, for GIS |
 | `members/<name>/wind_frames.npz` | the exact wind fields the run used: `t_s` (switch times), `U`, `V` (frames × ny × nx, m/s, row 0 = south), `extent`, `files` |
-| `output/ensemble_t{H}h_members.png` | every member's perimeter (colours), the ensemble-mean-wind run (black), the initial perimeter (dashed) and ensemble-mean wind barbs, over the fuels |
+| `output/ensemble_t{H}h_members.png` | every member's perimeter (colours), the ensemble-mean-wind run (black), the initial perimeter (dashed) and ensemble-mean wind barbs (one about every `plot.barb_spacing_km`, default 10 km; `plot.wind_barbs: false` or `ffkit-plot --no-barbs` for none), over the fuels |
+| `output/ensemble_t{H}h_spread.png` | the ensemble-mean-wind run only, its perimeter coloured by **local spread rate**: for every point, the distance to the previous output's perimeter divided by the time between them (black = not moving → red = fastest; `plot.spread_scale`, `plot.spread_max_kmh`) |
+| `output/ensemble_mean_animation.gif` | with `plot.animation: true` (the default): the spread map at every output step, earlier hourly perimeters in grey |
+| `output/ensemble_members_animation.gif`, `output/ensemble_probability_animation.gif` | the members and probability maps at every output step (not made for mean-wind-only runs). GIFs hold 256 colours: the member, spread, probability and reference colours are reserved exactly, the rest come from the first frame |
 | `output/ensemble_t{H}h_probability.png` | probability of fire: the fraction of the 18 members whose perimeter contains each 100 m point; < 10 % unshaded |
 
 Members whose run failed or timed out before a given time count as **no
 fire** at that time in the probability map. The map title says how many
 there were.
 
+A `wind.source: schedule` run (one prescribed wind that changes in time,
+[04_config_reference.md](04_config_reference.md#wind)) writes the same files
+for its single run `members/run/`: `ensemble_summary.json` (with the
+schedule under `wind_schedule`), `output/t{H}h_spread.png` and
+`output/spread_animation.gif`. There are no members or probability maps.
+
+### Scoring against an observed perimeter
+
+```bash
+python -m ffkit.score config/best_runs/ross_a0p*.yaml --target-acres 50000
+```
+
+compares each case's main run (the ensemble-mean-wind run, or the schedule
+run) at the END of the run with its `plot.reference_perimeter`, and prints
+and saves (`score.json`) the burned acres, the difference from the target
+size, the share of the observed area burned, the share of the simulated
+area inside the observed perimeter, and the Jaccard index (overlap / union).
+
 ---
+
+### Map background
+
+`plot.background: basemap` draws US Census layers instead of fuels: state and
+county lines, towns (with names), interstates/US and state highways, lakes
+and named streams, plus a scale bar and a locator map. Fetch them once per
+area (they are cropped and saved under `data/basemap/<tag>/`):
+
+```bash
+python -m ffkit.basemap --landfire data/landfire_<tag>/landfire_aoi.tif --tag <tag>
+```
+
+If the Census server refuses a file (it sometimes answers with "Request
+Rejected"), that file is skipped with a warning and the map simply lacks it.
+`plot.reference_perimeter` (e.g. an observed final perimeter) is outlined on
+every map.
 
 ## Example result (Flint Hills, synthetic grass)
 

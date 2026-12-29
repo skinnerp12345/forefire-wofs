@@ -51,10 +51,18 @@ ffkit-fetch --lat 35.10 --lon -104.03 --size-km 25 --email you@university.edu --
 | argument | meaning |
 |---|---|
 | `--lat`, `--lon` | centre of the area (west longitudes are negative) |
-| `--size-km` | side of the square area. 25 km suits 5-h runs in grass at ≤ 12 m/s winds |
+| `--size-km` | side of a square area. 25 km suits 5-h runs in grass at ≤ 12 m/s winds |
+| `--width-km`, `--height-km` | instead of `--size-km`: a rectangle, east–west × north–south (km). Up to 300 km per side; above 100 km a warning reminds you that building, running and plotting get slow |
 | `--email` | required by the LANDFIRE service; used for nothing else |
 | `--tag` | short name; the data go to `data/landfire_<tag>/landfire_aoi.tif` |
 | `--fuel-version` | LANDFIRE fuel edition (default `LF2024`, matching the bundled data) |
+
+For a long, narrow fire, a rectangle saves a lot of cells over a square:
+```bash
+ffkit-fetch --lat 35.81 --lon -100.685 --width-km 150 --height-km 70 --email you@university.edu --tag smokehouse150x70
+```
+The box is built in UTM and then covered by a lon/lat request, so the file
+you get is slightly larger than asked (about 2–3 km on a 150 km box).
 
 The service queues the job. Expect 1–10 minutes; progress is printed every
 10 s. The GeoTIFF arrives in the local UTM zone at 30 m resolution with the

@@ -1,11 +1,14 @@
 """
 Step 03: run ForeFire for one case.
 
-Two wind sources (config `wind.source`):
+Three wind sources (config `wind.source`):
   constant  one run with one prescribed wind speed + direction (run_case)
   wofs      one run PER WoFS ENSEMBLE MEMBER with wind that changes in space
             and time, read from a series of WoFS summary files
             (run_ensemble; see wofs.py and docs/09_wofs_ensemble.md)
+  schedule  one run with a prescribed wind that changes in time (an hourly
+            list, the same everywhere), run the same way as a WoFS member
+            (run_ensemble with a single run called "run")
 Two ignition types (config `ignition`): a point (lat/lon or local x/y), or a
 known perimeter polygon (perimeter.py).
 
@@ -40,7 +43,9 @@ from . import config as cfgmod
 from . import geo
 from . import perimeter as perim
 from . import wofs
-from .wind import speed_dir_to_uv, uv_to_speed_dir
+from .wind import schedule_frames, speed_dir_to_uv, uv_to_speed_dir
+
+SCHEDULE_RUN = "run"      # the single run of a wind.source: schedule case
 
 
 def output_times_s(cfg):
@@ -244,8 +249,8 @@ def _edge_warning(cfg, domain, ign, u, v):
 
 
 def run_case(cfg):
-    """Constant wind -> one run. WoFS wind -> run_ensemble()."""
-    if cfg["wind"]["source"] == "wofs":
+    """Constant wind -> one run. WoFS or schedule wind -> run_ensemble()."""
+    if cfg["wind"]["source"] in ("wofs", "schedule"):
         return run_ensemble(cfg)
     case = cfgmod.case_dir(cfg)
     if not (case / "data.nc").exists():
@@ -293,6 +298,8 @@ def run_case(cfg):
                  "u_ms": u, "v_ms": v},
         "ignition": d,
         "dead_fuel_moisture": cfg["fuel"].get("dead_fuel_moisture"),
+        "nonburnable_fill": cfg["fuel"].get("nonburnable_fill"),
+        "spread_factors": cfg["fuel"].get("spread_factors"),
         "forefire": cfg["forefire"],
         "steps": steps,
     }
@@ -322,12 +329,22 @@ def prepare_wofs_frames(cfg, domain, t_start):
     return series, schedule, grid, names, frames
 
 
+def prepare_schedule_frames(cfg, domain):
+    """wind.source: schedule -> (grid, names, frames) for the single run:
+    one uniform frame every 5 min (wind.schedule_frames)."""
+    w = cfg["wind"]
+    grid = wofs.Grid(domain, w["grid_dx_m"], w["pad_m"])
+    frames = schedule_frames(w["schedule"], cfg["run"]["duration_hr"] * 3600, grid.extent())
+    return grid, [SCHEDULE_RUN], {SCHEDULE_RUN: frames}
+
+
 def run_ensemble(cfg):
     """One ForeFire run per WoFS member (each in its own OS process), with
-    wind that changes in space and time. Writes, under cases/<case_name>/:
+    wind that changes in space and time; or, for wind.source: schedule, ONE
+    run called "run" with the scheduled wind. Writes, under cases/<case_name>/:
         members/<name>/output/perimeter_t*.geojson, perimeters.geojson
         members/<name>/run_summary.json
-        ensemble_summary.json   (all members, plus the WoFS schedule)"""
+        ensemble_summary.json   (all runs, plus where the wind came from)"""
     case = cfgmod.case_dir(cfg)
     if not (case / "data.nc").exists():
         raise FileNotFoundError(f"{case}/data.nc not found -- run `ffkit-build` first")
@@ -335,16 +352,25 @@ def run_ensemble(cfg):
     ign = prepare_ignition(cfg, domain)
     t_start = start_time(cfg, ign)
     duration_s = cfg["run"]["duration_hr"] * 3600
-    series, schedule, grid, names, frames = prepare_wofs_frames(cfg, domain, t_start)
     times = output_times_s(cfg)
-
-    schedule_info = [{"from_t_s": t, "file": Path(series[k]["path"]).name,
-                      "valid_utc": series[k]["valid"].strftime("%Y-%m-%dT%H:%M:%SZ")}
-                     for t, k in schedule]
-    print(f"{cfg['case_name']}: {len(names)} runs ({', '.join(names)}), start {t_start}, "
-          f"{cfg['run']['duration_hr']:g} h, {len(schedule)} wind frames from "
-          f"{schedule_info[0]['file']} .. {schedule_info[-1]['file']}, wind grid "
-          f"{grid.nx} x {grid.ny} at {grid.dx:g} m")
+    source = cfg["wind"]["source"]
+    if source == "wofs":
+        series, schedule, grid, names, frames = prepare_wofs_frames(cfg, domain, t_start)
+        schedule_info = [{"from_t_s": t, "file": Path(series[k]["path"]).name,
+                          "valid_utc": series[k]["valid"].strftime("%Y-%m-%dT%H:%M:%SZ")}
+                         for t, k in schedule]
+        wind_info = {"wofs": {"dir": _display_path(cfg["wind"]["wofs_dir"]),
+                              "schedule": schedule_info, "grid": grid.extent()}}
+        where = (f"{len(schedule)} wind frames from {schedule_info[0]['file']} .. "
+                 f"{schedule_info[-1]['file']}")
+    else:
+        grid, names, frames = prepare_schedule_frames(cfg, domain)
+        wind_info = {"wind_schedule": {"schedule": cfg["wind"]["schedule"],
+                                       "blend": cfg["wind"].get("blend"), "grid": grid.extent()}}
+        where = (f"{len(frames[SCHEDULE_RUN]['t_s'])} uniform wind frames from a "
+                 f"{len(cfg['wind']['schedule'])}-entry schedule")
+    print(f"{cfg['case_name']}: {len(names)} run(s) ({', '.join(names)}), start {t_start}, "
+          f"{cfg['run']['duration_hr']:g} h, {where}, wind grid {grid.nx} x {grid.ny} at {grid.dx:g} m")
 
     jobs, risky = [], []
     for name in names:
@@ -389,13 +415,16 @@ def run_ensemble(cfg):
         (mdir / "run_summary.json").write_text(json.dumps(
             {"case_name": f"{cfg['case_name']}/{name}", "start_time_utc": t_start,
              "ignition": ign["description"], "forefire": cfg["forefire"],
-             "wind": {"source": "wofs", **rec["mean_wind"]}, **rec}, indent=2))
+             "wind": {"source": source, **rec["mean_wind"]}, **rec}, indent=2))
 
     summary = {
         "case_name": cfg["case_name"], "start_time_utc": t_start,
         "duration_hr": cfg["run"]["duration_hr"], "ignition": ign["description"],
-        "wofs": {"dir": _display_path(cfg["wind"]["wofs_dir"]), "schedule": schedule_info, "grid": grid.extent()},
+        "wind_source": source, "main_run": "mean" if source == "wofs" else SCHEDULE_RUN,
+        **wind_info,
         "dead_fuel_moisture": cfg["fuel"].get("dead_fuel_moisture"),
+        "nonburnable_fill": cfg["fuel"].get("nonburnable_fill"),
+        "spread_factors": cfg["fuel"].get("spread_factors"),
         "forefire": cfg["forefire"], "members": members,
     }
     (case / "ensemble_summary.json").write_text(json.dumps(summary, indent=2))

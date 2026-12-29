@@ -82,7 +82,7 @@ ffkit-all config/my_run.yaml
 | command | what it does | doc |
 |---|---|---|
 | `ffkit-check` | runs a 20-min synthetic fire; confirms ForeFire works and wind pushes the fire downwind | [01](docs/01_install_forefire_macos.md) |
-| `ffkit-fetch --lat --lon --size-km --email --tag` | downloads LANDFIRE data for a new area | [03](docs/03_workflow.md#step-1-optional-get-landfire-data-for-a-new-area) |
+| `ffkit-fetch --lat --lon --size-km (or --width-km --height-km) --email --tag` | downloads LANDFIRE data for a new area | [03](docs/03_workflow.md#step-1-optional-get-landfire-data-for-a-new-area) |
 | `ffkit-build CONFIG` | LANDFIRE GeoTIFF → ForeFire case folder (`data.nc`, `fuels.csv`) | [03](docs/03_workflow.md#step-2-build-the-case) |
 | `ffkit-run CONFIG` | runs ForeFire; saves perimeters + `run_summary.json` | [03](docs/03_workflow.md#step-3-run-forefire) |
 | `ffkit-plot CONFIG [--zoom]` | draws the fire map | [03](docs/03_workflow.md#step-4-plot) |
@@ -110,9 +110,10 @@ New to git? See [CONTRIBUTING.md](CONTRIBUTING.md).
 ```
 config/example_run.yaml   the one file you edit (copy it first)
 config/example_wofs_ensemble.yaml  WoFS ensemble + initial perimeter example
+config/best_runs/         the Smokehouse Creek and Ross fire runs (config/best_runs/README.md)
 ffkit/                    the Python package; every module has a docstring explaining it
   config.py               loads + checks the YAML config
-  wind.py                 speed/direction ↔ u/v
+  wind.py                 speed/direction ↔ u/v, prescribed wind schedules
   geo.py                  coordinate frames, ignition placement, domain-edge warning
   landfire.py             LFPS download (ffkit-fetch)
   case_builder.py         GeoTIFF → data.nc + fuels.csv (ffkit-build)
@@ -120,8 +121,10 @@ ffkit/                    the Python package; every module has a docstring expla
   forefire_io.py          data.nc writer (ported from ForeFire)
   runner.py / worker.py   runs ForeFire in a separate process per run (ffkit-run)
   wofs.py                 WoFS files -> nearest-time, nearest-cell wind fields
+  basemap.py              Census background map layers (python -m ffkit.basemap)
   perimeter.py            initial fire perimeter -> ForeFire fire fronts
   plotting.py             fire maps, ensemble member + probability maps (ffkit-plot)
+  overlap.py / score.py   agreement with an observed perimeter (python -m ffkit.score)
   check.py                install self-test (ffkit-check)
   cli.py                  command-line entry points
 data/example_landfire/    bundled LANDFIRE example (25 × 25 km, New Mexico)

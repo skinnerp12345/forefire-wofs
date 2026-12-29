@@ -10,7 +10,11 @@ ensemble members (dimension `ne`, usually 18) on a 3 km Lambert grid
     xlat, xlon   2-D cell-centre latitude / longitude. xlon is east-positive
                  (negative in the US) even though its units say degrees_west.
     u_10, v_10   10-m wind components, in KNOTS, shape (ne, lat, lon)
-    global attrs init_time / valid_time ("YYYYMMDD_HHMMSS", UTC)
+    times        from the FILE NAME (forecast start date + time, and the
+                 valid clock time, rolled over to the next day after
+                 midnight). The global attributes init_time / valid_time
+                 are only a cross-check: some files label every time after
+                 00 UTC one day early (docs/06_known_issues.md, issue 8).
 
 How the wind gets into ForeFire (docs/09_wofs_ensemble.md):
   1. TIME: for each moment of the run we use the file whose valid time is
@@ -29,8 +33,9 @@ How the wind gets into ForeFire (docs/09_wofs_ensemble.md):
 import glob
 import json
 import math
+import re
 import warnings
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import netCDF4
@@ -50,12 +55,39 @@ def parse_utc(text):
     return datetime.fromisoformat(str(text).replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
-def file_times(path):
-    """(init_time, valid_time) of one WoFS summary file, as UTC datetimes.
-    Uses the global attributes, NOT the file name: names carry no date for
-    the valid time, so they are ambiguous after 00 UTC."""
+NAME_RE = re.compile(r"wofs_ALL_\d+_(\d{8})_(\d{4})_(\d{4})\.nc$")
+
+
+def name_times(path):
+    """(init, valid) from a standard file name
+    wofs_ALL_<step>_<YYYYMMDD>_<initHHMM>_<validHHMM>.nc, or None if the name
+    does not match. The name gives the forecast start date; the valid time is
+    the first time at or after the start with the valid HH:MM, so it rolls
+    over to the next day after midnight (forecasts are much shorter than
+    24 h)."""
+    m = NAME_RE.search(Path(path).name)
+    if not m:
+        return None
+    day, init_hm, valid_hm = m.groups()
+    init = datetime.strptime(day + init_hm, "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+    valid = init.replace(hour=int(valid_hm[:2]), minute=int(valid_hm[2:]))
+    if valid < init:
+        valid += timedelta(days=1)
+    return init, valid
+
+
+def attribute_times(path):
+    """(init, valid) from the global attributes init_time / valid_time."""
     with netCDF4.Dataset(path) as ds:
         return _parse_time(ds.getncattr("init_time")), _parse_time(ds.getncattr("valid_time"))
+
+
+def file_times(path):
+    """(init_time, valid_time) of one WoFS summary file, as UTC datetimes:
+    from the file name when it has the standard form, else from the global
+    attributes. (Attributes are not trusted first: in some series every file
+    after 00 UTC has init_time and valid_time one day early, issue 8.)"""
+    return name_times(path) or attribute_times(path)
 
 
 def index_series(source):
@@ -69,10 +101,20 @@ def index_series(source):
     paths = sorted(glob.glob(pattern))
     if not paths:
         raise FileNotFoundError(f"no WoFS summary files found for {pattern}")
-    series = []
+    series, disagree = [], []
     for p in paths:
         init, valid = file_times(p)
+        if name_times(p) is not None:
+            try:
+                if attribute_times(p) != (init, valid):
+                    disagree.append(Path(p).name)
+            except (AttributeError, KeyError, ValueError):
+                pass                                   # no usable attributes: the name decides
         series.append({"path": str(Path(p).resolve()), "init": init, "valid": valid})
+    if disagree:
+        warnings.warn(f"{len(disagree)} of {len(paths)} WoFS files have init_time/valid_time "
+                      f"attributes that disagree with their file names (first: {disagree[0]}); "
+                      "using the times in the file names (docs/06_known_issues.md, issue 8)")
     series.sort(key=lambda s: s["valid"])
     valids = [s["valid"] for s in series]
     if len(set(valids)) != len(valids):
@@ -119,15 +161,14 @@ def nearest_schedule(valid_offsets_s, duration_s, max_hold_s=900.0):
     return schedule
 
 
-class WindGrid:
-    """Regular grid of wind points in the LOCAL domain frame, plus the
-    nearest-WoFS-cell lookup for every point.
+class Grid:
+    """Regular grid of wind points in the LOCAL domain frame, centred on the
+    domain and `pad_m` larger on every side.
 
     Attributes: x0, y0 (local m of the SW corner of the grid), width, height
-    (m), nx, ny, dx, xc, yc (cell centres), and jj, ii (WoFS row/column of the
-    nearest WoFS cell for every grid point, shape (ny, nx))."""
+    (m), nx, ny, dx, xc, yc (cell centres)."""
 
-    def __init__(self, domain, wofs_path, dx_m=1000.0, pad_m=3000.0):
+    def __init__(self, domain, dx_m=1000.0, pad_m=3000.0):
         if pad_m < 0.5 * dx_m:
             raise ValueError("pad_m must be at least half of dx_m (ForeFire NaN edge)")
         self.dx = float(dx_m)
@@ -140,6 +181,17 @@ class WindGrid:
         self.xc = self.x0 + (np.arange(self.nx) + 0.5) * self.dx
         self.yc = self.y0 + (np.arange(self.ny) + 0.5) * self.dx
 
+    def extent(self):
+        return {"x0": self.x0, "y0": self.y0, "width": self.width, "height": self.height,
+                "nx": self.nx, "ny": self.ny, "dx": self.dx}
+
+
+class WindGrid(Grid):
+    """A Grid plus the nearest-WoFS-cell lookup for every point: jj, ii (WoFS
+    row/column of the nearest WoFS cell, shape (ny, nx))."""
+
+    def __init__(self, domain, wofs_path, dx_m=1000.0, pad_m=3000.0):
+        super().__init__(domain, dx_m, pad_m)
         with netCDF4.Dataset(wofs_path) as ds:
             xlat = np.asarray(ds["xlat"][:], dtype=float)
             xlon = np.asarray(ds["xlon"][:], dtype=float)
@@ -169,10 +221,6 @@ class WindGrid:
         self.jj = cj[best].reshape(self.ny, self.nx)
         self.ii = ci[best].reshape(self.ny, self.nx)
         self.wofs_shape = xlat.shape
-
-    def extent(self):
-        return {"x0": self.x0, "y0": self.y0, "width": self.width, "height": self.height,
-                "nx": self.nx, "ny": self.ny, "dx": self.dx}
 
 
 def member_names(n_members, members="all", include_mean=True):

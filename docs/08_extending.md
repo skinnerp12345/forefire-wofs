@@ -18,7 +18,8 @@ Notes:
 - LANDFIRE covers the U.S. only (CONUS, Alaska, Hawaii, Puerto Rico). The
   fetch default `LF2024` is a CONUS product.
 - Area bigger than ~50 km? Rendering and runs slow down. ForeFire itself
-  copes, but raise `run.timeout_s`.
+  copes, but raise `run.timeout_s`. For long, narrow fires use a rectangle
+  (`--width-km` / `--height-km`, up to 300 km per side) instead of a square.
 - If `ffkit-build` reports a code of `-9999`, the raster has *no-data* cells,
   usually because part of the box is outside LANDFIRE coverage (e.g. over
   the ocean or across the border). Choose a box fully inside coverage.

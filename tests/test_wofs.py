@@ -61,11 +61,36 @@ def test_index_series_empty_raises(tmp_path):
         wofs.index_series(tmp_path)
 
 
-def test_valid_time_after_midnight_uses_attribute(tmp_path):
-    # file name says _2300_0005; only the attribute knows it is the NEXT day
+def test_valid_time_after_midnight_rolls_over_to_next_day(tmp_path):
+    # file name says _2300_0005: started 23:00 on the 18th, so 00:05 is on the 19th
     write_wofs(tmp_path / "wofs_ALL_13_20260518_2300_0005.nc", "20260519_000500")
     init, valid = wofs.file_times(tmp_path / "wofs_ALL_13_20260518_2300_0005.nc")
     assert (valid - init).total_seconds() == 65 * 60
+    assert valid.day == 19
+
+
+def test_mislabelled_attributes_after_midnight_use_the_name(tmp_path):
+    # As in the 2024-02-27 Smokehouse Creek files: after 00 UTC both attributes
+    # are one day early. The order must still follow the forecast.
+    write_wofs(tmp_path / "wofs_ALL_00_20260518_2300_2300.nc", "20260518_230000")
+    write_wofs(tmp_path / "wofs_ALL_12_20260518_2300_0000.nc", "20260518_000000",
+               init="20260517_230000")
+    with pytest.warns(UserWarning, match="1 of 2 WoFS files have init_time/valid_time"):
+        s = wofs.index_series(tmp_path)
+    assert [x["valid"].strftime("%d %H%M") for x in s] == ["18 2300", "19 0000"]
+    assert {x["init"].strftime("%d %H%M") for x in s} == {"18 2300"}
+
+
+def test_nonstandard_name_falls_back_to_attributes(tmp_path):
+    write_wofs(tmp_path / "my_wofs_file.nc", "20260519_000500")
+    init, valid = wofs.file_times(tmp_path / "my_wofs_file.nc")
+    assert valid.strftime("%Y%m%d %H%M") == "20260519 0005"
+
+
+def test_consistent_files_do_not_warn(series_dir):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        wofs.index_series(series_dir)
 
 
 def test_nearest_schedule_switches_halfway():

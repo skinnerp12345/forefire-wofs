@@ -9,9 +9,18 @@ code,name,color
 104,GR4 moderate-load grass,#b8cf4f
 121,GS1 grass-shrub (low),#a8c060
 122,GS2 grass-shrub (mod),#7a9c3f
+141,SH1 low-load shrub,#6f8f3a
 142,SH2 moderate-load shrub,#4a6b26
+144,SH4 low-load humid timber-shrub,#557a33
+145,SH5 high-load dry shrub,#3f5f22
 147,SH7 dense shrub,#5c7a2e
 161,TU1 timber-grass-shrub,#2f5d2f
+162,TU2 moderate-load humid timber-shrub,#3d6b3d
+181,TL1 low-load compact conifer litter,#3a5e36
+182,TL2 low-load broadleaf litter,#33572f
 183,TL3 conifer litter,#274d2a
+184,TL4 small downed logs,#2b4a28
 185,TL5 high-load conifer litter,#173318
+186,TL6 moderate-load broadleaf litter,#213d1f
 188,TL8 needle litter,#1f4020
+189,TL9 very high-load broadleaf litter,#142a14

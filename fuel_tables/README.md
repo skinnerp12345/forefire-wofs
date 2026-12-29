@@ -91,3 +91,41 @@ Together these cover <0.02 % of the bundled example area (it is 72 % GR2,
 `DeltaH` appears as both 1.861E7 and 1.8608E7 in the table; both are
 8000 BTU/lb × 2326 (= 1.8608E7) at different rounding, and the 0.02 %
 difference is negligible.
+
+## Update: codes 144, 145, 162, 181, 182, 186, 189 (Smokehouse Creek, Texas panhandle)
+
+Added when a 150 x 70 km LANDFIRE area around the Smokehouse Creek fire
+contained them (together < 0.5 % of the area). Same method; values read from
+Table 7 of Scott & Burgan (2005), RMRS-GTR-153. 162, 181, 182, 186 and 189
+are the rows derived for the Ross fire in forefire-student-kit.
+
+| Code | 1h/10h/100h/herb/woody (t/ac) | total × 0.224170 = `Sigmad` | SAV (ft⁻¹) → `sd` | depth (ft) → `e` | `me` |
+|---|---|---|---|---|---|
+| 144 SH4 | 0.85/1.15/0.20/0.00/2.55 | 4.75 → 1.06481 | 2000 → 6561.7 | 3.0 → 0.9144 | 0.30 |
+| 145 SH5 | 3.60/2.10/0.00/0.00/2.90 | 8.60 → 1.92786 | 750 → 2460.6 | 6.0 → 1.8288 | 0.15 |
+| 162 TU2 | 0.95/1.80/1.25/0.00/0.20 | 4.20 → 0.94151 | 2000 → 6561.7 | 1.0 → 0.3048 | 0.30 |
+| 181 TL1 | 1.00/2.20/3.60/0/0 | 6.80 → 1.52436 | 2000 → 6561.7 | 0.2 → 0.061 | 0.30 |
+| 182 TL2 | 1.40/2.30/2.20/0/0 | 5.90 → 1.32260 | 2000 → 6561.7 | 0.2 → 0.061 | 0.25 |
+| 186 TL6 | 2.40/1.20/1.20/0/0 | 4.80 → 1.07602 | 2000 → 6561.7 | 0.3 → 0.0914 | 0.25 |
+| 189 TL9 | 6.65/3.30/4.15/0/0 | 14.10 → 3.16080 | 1800 → 5905.5 | 0.6 → 0.1829 | 0.35 |
+
+As for every row, live load is folded into dead load (fully cured).
+
+## Update: codes 141, 162, 181, 182, 184, 186, 189 (Ross fire, Texas, 60x60 km domain)
+
+Added 2026-10-14 when a LANDFIRE area around the Ross fire ignition
+(32.76 N, 98.34 W) exposed them. Same method; values read from Table 7 of
+the RMRS-GTR-153 PDF (fs.usda.gov) text, not from memory.
+
+| Code | 1h/10h/100h/herb/woody (t/ac) | total × 0.224170 = `Sigmad` | SAV (ft⁻¹) → `sd` | depth (ft) → `e` | `me` |
+|---|---|---|---|---|---|
+| 141 SH1 | 0.25/0.25/0.00/0.15/1.30 | 1.95 → 0.43713 | 2000 → 6561.7 | 1.0 → 0.3048 | 0.15 |
+| 162 TU2 | 0.95/1.80/1.25/0.00/0.20 | 4.20 → 0.94151 | 2000 → 6561.7 | 1.0 → 0.3048 | 0.30 |
+| 181 TL1 | 1.00/2.20/3.60/0/0 | 6.80 → 1.52436 | 2000 → 6561.7 | 0.2 → 0.061 | 0.30 |
+| 182 TL2 | 1.40/2.30/2.20/0/0 | 5.90 → 1.32260 | 2000 → 6561.7 | 0.2 → 0.061 | 0.25 |
+| 184 TL4 | 0.50/1.50/4.20/0/0 | 6.20 → 1.38985 | 2000 → 6561.7 | 0.4 → 0.1219 | 0.25 |
+| 186 TL6 | 2.40/1.20/1.20/0/0 | 4.80 → 1.07602 | 2000 → 6561.7 | 0.3 → 0.0914 | 0.25 |
+| 189 TL9 | 6.65/3.30/4.15/0/0 | 14.10 → 3.16080 | 1800 → 5905.5 | 0.6 → 0.1829 | 0.35 |
+
+As for every row, live load is folded into dead load (fully cured
+assumption; see section 2).

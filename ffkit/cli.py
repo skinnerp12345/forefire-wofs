@@ -38,10 +38,14 @@ def check():
 
 def fetch():
     from .landfire import FUEL_VERSION, fetch as do_fetch
-    p = argparse.ArgumentParser(description="Download LANDFIRE data for a square area from LFPS.")
+    p = argparse.ArgumentParser(description="Download LANDFIRE data for a square or rectangular "
+                                            "area from LFPS.")
     p.add_argument("--lat", type=float, required=True, help="area centre latitude (deg N)")
     p.add_argument("--lon", type=float, required=True, help="area centre longitude (deg E; negative in the US)")
-    p.add_argument("--size-km", type=float, required=True, help="side length of the square area (km)")
+    p.add_argument("--size-km", type=float, help="side length of a SQUARE area (km)")
+    p.add_argument("--width-km", type=float, help="east-west size of a RECTANGULAR area (km; "
+                   "use with --height-km instead of --size-km)")
+    p.add_argument("--height-km", type=float, help="north-south size of a rectangular area (km)")
     p.add_argument("--email", help="your email (required by LFPS; not needed with --synthetic)")
     p.add_argument("--tag", required=True, help="short name; data goes to data/landfire_<tag>/")
     p.add_argument("--fuel-version", default=FUEL_VERSION,
@@ -50,13 +54,21 @@ def fetch():
                    help="do NOT download: write flat terrain with this one fuel code "
                         "everywhere (e.g. 102 = GR2 grass)")
     a = p.parse_args()
+    if a.size_km is not None and (a.width_km is not None or a.height_km is not None):
+        p.error("give EITHER --size-km (square) OR --width-km and --height-km (rectangle)")
+    if a.size_km is not None:
+        width, height = a.size_km, a.size_km
+    elif a.width_km is not None and a.height_km is not None:
+        width, height = a.width_km, a.height_km
+    else:
+        p.error("give --size-km, or both --width-km and --height-km")
     if a.synthetic is not None:
         from .landfire import synthetic
-        synthetic(a.lat, a.lon, a.size_km, a.tag, fuel_code=a.synthetic)
+        synthetic(a.lat, a.lon, width, a.tag, fuel_code=a.synthetic, height_km=height)
         return
     if not a.email:
         p.error("--email is required (LFPS needs it), unless you use --synthetic")
-    do_fetch(a.lat, a.lon, a.size_km, a.email, a.tag, fuel_version=a.fuel_version)
+    do_fetch(a.lat, a.lon, width, a.email, a.tag, fuel_version=a.fuel_version, height_km=height)
 
 
 def build():
@@ -81,7 +93,7 @@ def _exit_code(summary):
 
 def _plot_any(cfg, zoom):
     from .plotting import plot_case, plot_ensemble
-    if cfg["wind"]["source"] == "wofs":
+    if cfg["wind"]["source"] in ("wofs", "schedule"):
         plot_ensemble(cfg, zoom=True)
     else:
         plot_case(cfg, zoom=zoom)
@@ -91,8 +103,19 @@ def plot():
     from .config import load_config
     p = _config_parser("Plot fuels, wind and fire perimeters for one case.")
     p.add_argument("--zoom", action="store_true", help="zoom in on the burned area")
+    p.add_argument("--no-barbs", action="store_true",
+                   help="draw no wind barbs (overrides plot.wind_barbs in the config)")
+    p.add_argument("--barb-spacing-km", type=float,
+                   help="distance between wind barbs on WoFS maps (overrides plot.barb_spacing_km)")
     a = p.parse_args()
-    _plot_any(load_config(a.config), a.zoom)
+    cfg = load_config(a.config)
+    if a.no_barbs:
+        cfg["plot"]["wind_barbs"] = False
+    if a.barb_spacing_km is not None:
+        if not 1 <= a.barb_spacing_km <= 100:
+            p.error("--barb-spacing-km must be between 1 and 100")
+        cfg["plot"]["barb_spacing_km"] = a.barb_spacing_km
+    _plot_any(cfg, a.zoom)
 
 
 def all_steps():
@@ -102,7 +125,7 @@ def all_steps():
     cfg = load_config(_config_parser("Build, run and plot one case.").parse_args().config)
     build_case(cfg)
     summary = run_case(cfg)
-    if cfg["wind"]["source"] == "wofs":
+    if cfg["wind"]["source"] in ("wofs", "schedule"):
         _plot_any(cfg, True)
     else:
         _plot_any(cfg, False)

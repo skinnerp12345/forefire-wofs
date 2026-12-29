@@ -119,3 +119,82 @@ def test_perimeter_start_grows_outward(tmp_path):
     r = np.hypot(xy[:, 0] - 3000, xy[:, 1] - 3000)
     assert polygon_area_m2(xy) > np.pi * 500 ** 2 * 1.05
     assert r.max() / r.min() < 1.15
+
+
+def test_spread_factor_slows_the_fire(tmp_path, monkeypatch):
+    """A flat area of farmland turned into GR2 grass at full speed vs at 0.25x:
+    the head must run about 4x less far (Rothermel spread ~ DeltaH)."""
+    import yaml
+
+    from ffkit import config, landfire
+    from ffkit.case_builder import build_case
+    from ffkit.runner import run_case
+
+    monkeypatch.setattr(landfire, "ROOT", tmp_path)
+    tif = landfire.synthetic(35.0, -101.0, 6, "farm", fuel_code=93)
+    heads = {}
+    for f in (1.0, 0.25):
+        name = f"farm_{f:g}".replace(".", "p")
+        p = tmp_path / f"{name}.yaml"
+        p.write_text(yaml.safe_dump({
+            "case_name": name, "landfire_tif": str(tif),
+            "ignition": {"x_m": 1500, "y_m": 3000}, "wind": {"speed_ms": 6, "direction_deg": 270},
+            "run": {"duration_hr": 0.5, "output_interval_min": 30},
+            "fuel": {"nonburnable_fill": [{"codes": [93], "fill": 102, "spread_factor": f}]}}))
+        monkeypatch.setattr(config, "case_dir", lambda cfg: tmp_path / cfg["case_name"])
+        cfg = config.load_config(p)
+        build_case(cfg)
+        s = run_case(cfg)
+        assert s["status"] == "CLEAN"
+        heads[f] = s["steps"][-1]["head_run_km"]
+    assert 0.15 < heads[0.25] / heads[1.0] < 0.4
+
+
+def test_schedule_wind_run_plot_and_score(tmp_path, monkeypatch):
+    """wind.source: schedule -> one run called "run", driven by uniform frames
+    that turn from a west wind to a south wind; plotted as a spread map + GIF
+    and scored against a reference perimeter."""
+    import yaml
+
+    from ffkit import config, geo, landfire
+    from ffkit.case_builder import build_case
+    from ffkit.plotting import plot_ensemble
+    from ffkit.runner import run_case
+    from ffkit.score import score_case
+
+    monkeypatch.setattr(landfire, "ROOT", tmp_path)
+    monkeypatch.setattr(config, "case_dir", lambda cfg: tmp_path / cfg["case_name"])
+    tif = landfire.synthetic(35.0, -101.0, 8, "grass", fuel_code=102)
+    p = tmp_path / "sched.yaml"
+    p.write_text(yaml.safe_dump({
+        "case_name": "sched", "landfire_tif": str(tif), "ignition": {"x_m": 3000, "y_m": 3000},
+        "wind": {"source": "schedule", "schedule": [
+            {"t_hr": 0.25, "speed_ms": 6, "direction_deg": 270},
+            {"t_hr": 0.5, "speed_ms": 6, "direction_deg": 180}]},
+        "run": {"duration_hr": 1, "output_interval_min": 15},
+        "plot": {"title": "Schedule test", "subtitle": "west wind turning to south"}}))
+    cfg = config.load_config(p)
+    build_case(cfg)
+    s = run_case(cfg)
+    assert s["main_run"] == "run" and [m["member"] for m in s["members"]] == ["run"]
+    run = s["members"][0]
+    assert run["status"] == "CLEAN" and len(run["steps"]) == 4
+
+    case = tmp_path / "sched"
+    domain = geo.load_domain(case / "domain.json")
+    from ffkit.runner import read_polygons
+    xy = read_polygons(case / "members" / "run" / "output" / "perimeter_t03600.geojson", domain)[0][0]
+    assert xy[:, 0].max() - 3000 > 300 and xy[:, 1].max() - 3000 > 300   # pushed east, then north
+
+    # reference: a 2 x 2 km square around the ignition
+    sq = np.array([[2000, 2000], [4000, 2000], [4000, 4000], [2000, 4000], [2000, 2000]], float)
+    lon, lat = geo.local_to_lonlat(domain, sq[:, 0], sq[:, 1])
+    ref = tmp_path / "ref.geojson"
+    ref.write_text(json.dumps({"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {},
+                   "geometry": {"type": "Polygon", "coordinates": [[[a, b] for a, b in zip(lon, lat)]]}}]}))
+    cfg["plot"]["reference_perimeter"] = str(ref)
+    written = plot_ensemble(cfg)
+    names = {w.name for w in written}
+    assert "spread_animation.gif" in names and "t1h_spread.png" in names
+    sc = score_case(cfg, target_acres=500)
+    assert 0 < sc["jaccard"] <= 1 and (case / "score.json").exists()
